@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rally & Touge 3D — Sprint 1 Proving Ground</title>
+  <style>
+    :root {
+      --hud-bg: rgba(8, 12, 20, 0.72);
+      --hud-line: rgba(255, 255, 255, 0.12);
+      --accent: #f5c542;
+      --text: #f4f7fb;
+      --muted: #9aa8bb;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #05070c;
+      color: var(--text);
+      font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+    }
+    #viewport-shell {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #05070c;
+    }
+    #viewport-shell canvas {
+      display: block;
+      background: #0b111c;
+    }
+    #hud, #debug-hud, #tuning-panel, #help-bar {
+      position: fixed;
+      z-index: 5;
+      pointer-events: none;
+    }
+    #hud {
+      left: 18px;
+      bottom: 18px;
+      min-width: 220px;
+      padding: 12px 14px;
+      background: var(--hud-bg);
+      border: 1px solid var(--hud-line);
+      border-radius: 10px;
+    }
+    #debug-hud {
+      right: 18px;
+      top: 18px;
+      min-width: 210px;
+      padding: 10px 12px;
+      background: var(--hud-bg);
+      border: 1px solid var(--hud-line);
+      border-radius: 10px;
+      font-variant-numeric: tabular-nums;
+      display: none;
+    }
+    #debug-hud.visible { display: block; }
+    #tuning-panel {
+      right: 18px;
+      bottom: 18px;
+      width: 280px;
+      padding: 12px;
+      background: var(--hud-bg);
+      border: 1px solid var(--hud-line);
+      border-radius: 10px;
+      pointer-events: auto;
+    }
+    #tuning-panel.collapsed .tuning-body { display: none; }
+    #help-bar {
+      left: 50%;
+      top: 14px;
+      transform: translateX(-50%);
+      padding: 6px 12px;
+      background: var(--hud-bg);
+      border: 1px solid var(--hud-line);
+      border-radius: 999px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .hud-speed { font-size: 34px; font-weight: 800; letter-spacing: -0.04em; }
+    .hud-row { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; color: var(--muted); }
+    .badge {
+      display: inline-block;
+      margin-top: 8px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.08);
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+    #gutter-hook {
+      display: none;
+      margin-top: 8px;
+      color: #111;
+      background: var(--accent);
+      font-weight: 800;
+      text-align: center;
+      padding: 4px 8px;
+      border-radius: 6px;
+    }
+    #gutter-hook.active { display: block; animation: pulse 0.7s ease-in-out infinite; }
+    @keyframes pulse { 50% { opacity: 0.55; } }
+    .rpm-bar { height: 6px; margin-top: 8px; background: #1b2433; border-radius: 99px; overflow: hidden; }
+    .rpm-bar > span { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #4ade80, #f5c542, #ef4444); }
+    #tuning-panel h2 { margin: 0 0 8px; font-size: 13px; }
+    #tuning-panel label { display: block; font-size: 11px; color: var(--muted); margin-top: 8px; }
+    #tuning-panel input[type="range"] { width: 100%; }
+    .preset-row { display: flex; gap: 8px; margin-top: 10px; }
+    .preset-row button, #tuning-toggle {
+      pointer-events: auto;
+      border: 0;
+      border-radius: 6px;
+      padding: 6px 8px;
+      background: #243044;
+      color: var(--text);
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div id="viewport-shell"></div>
+
+  <div id="help-bar">WASD / Arrows drive · Space handbrake · Tab car · N night · H debug · C camera</div>
+
+  <div id="hud">
+    <div class="hud-speed"><span id="hud-speed">0</span> <small>km/h</small></div>
+    <div class="hud-row"><span>Gear <b id="hud-gear">1</b></span><span>RPM <b id="hud-rpm">900</b></span></div>
+    <div class="rpm-bar"><span id="hud-rpm-fill"></span></div>
+    <div class="badge" id="hud-surface">tarmac</div>
+    <div class="badge" id="hud-drift">drift 0°</div>
+    <div id="gutter-hook">GUTTER HOOK!</div>
+  </div>
+
+  <div id="debug-hud">
+    <div>FPS <b id="dbg-fps">0</b></div>
+    <div>Frame <b id="dbg-ms">0.0</b> ms</div>
+    <div>Internal <b id="dbg-res">1920x1080</b></div>
+    <div>Draw calls <b id="dbg-draws">0</b></div>
+    <div>Triangles <b id="dbg-tris">0</b></div>
+    <div>Slip <b id="dbg-slip">0.0°</b></div>
+    <div>Car <b id="dbg-car">impreza555</b></div>
+  </div>
+
+  <aside id="tuning-panel">
+    <button id="tuning-toggle" type="button">Live Tuning</button>
+    <div class="tuning-body">
+      <h2>Chassis Setup</h2>
+      <label>Center diff rear bias <span id="val-bias">0.55</span>
+        <input id="tune-bias" type="range" min="0.30" max="0.90" step="0.01" value="0.55" />
+      </label>
+      <label>Drift assist <span id="val-assist">0.32</span>
+        <input id="tune-assist" type="range" min="0" max="1" step="0.01" value="0.32" />
+      </label>
+      <label>Max steer deg <span id="val-steer">32</span>
+        <input id="tune-steer" type="range" min="28" max="48" step="1" value="32" />
+      </label>
+      <label>Ride height <span id="val-ride">0.00</span>
+        <input id="tune-ride" type="range" min="-0.04" max="0.05" step="0.005" value="0" />
+      </label>
+      <div class="preset-row">
+        <button id="preset-rally" type="button">Rally Setup</button>
+        <button id="preset-touge" type="button">Touge Drift Setup</button>
+      </div>
+    </div>
+  </aside>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
