@@ -3,12 +3,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as impreza555 from './models/impreza555.js';
 import * as evoVI from './models/evoVI.js';
 
-const CARS = {
-  impreza555,
-  evoVI,
-};
-
-const SKIP_NAME = /wing|pod|spoiler|lightpod/i;
+const CARS = { impreza555, evoVI };
+const TOGGLE_GROUP = /^(wingGrpA|wingWRC97|wingBiplane|wingLow|lightPodGroup)$/;
 
 export function loadCar(carId) {
   const mod = CARS[carId];
@@ -17,21 +13,250 @@ export function loadCar(carId) {
   rig.carId = carId;
   rig.specs = mod.CAR_SPECS;
   rig.spinWheels = (deltaDistMeters) => spinWheels(rig, deltaDistMeters);
+  rig.updateDrawInstances = () => updateDrawInstances(rig);
   rig.setNightBeams = (on) => setNightBeams(rig, on);
   const originalSetTireSetup = rig.setTireSetup;
   rig.setTireSetup = (type) => {
     originalSetTireSetup(type);
     optimizeWheels(rig);
+    rebuildWheelInstances(rig);
   };
-  rig.optimizeStaticChassis = () => {
-    optimizeStaticChassis(rig.chassisGroup);
-    optimizeWheels(rig);
-  };
+  rig.optimizeStaticChassis = () => optimizeCarRig(rig);
   return rig;
 }
 
 export function listCarIds() {
   return Object.keys(CARS);
+}
+
+export function mergeGroupByMaterial(group, options = {}) {
+  const { bakeInstanced = false, skipToggleGroups = false } = options;
+  if (!group) return 0;
+  group.updateMatrixWorld(true);
+
+  const buckets = new Map();
+  const doomed = [];
+
+  group.traverse((obj) => {
+    if (skipToggleGroups && obj !== group && TOGGLE_GROUP.test(obj.name || '')) return;
+    if (obj.isInstancedMesh) {
+      if (!bakeInstanced) return;
+      collectInstanced(obj, group, buckets, doomed);
+      return;
+    }
+    if (!obj.isMesh || !obj.geometry) return;
+    if (skipToggleGroups && isInsideToggleGroup(obj, group)) return;
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    if (mats.length !== 1 || !mats[0]) return;
+    const mat = mats[0];
+    const key = mat.uuid;
+    if (!buckets.has(key)) buckets.set(key, { mat, geos: [], meshes: [] });
+    const geo = prepareGeometry(obj, group);
+    if (!geo) return;
+    buckets.get(key).geos.push(geo);
+    buckets.get(key).meshes.push(obj);
+  });
+
+  let mergedCount = 0;
+  buckets.forEach(({ mat, geos, meshes }) => {
+    if (!geos || geos.length < 2) {
+      geos.forEach((g) => g.dispose());
+      return;
+    }
+    const merged = mergeGeometries(geos, false);
+    geos.forEach((g) => g.dispose());
+    if (!merged) return;
+    const mesh = new THREE.Mesh(merged, mat);
+    mesh.castShadow = meshes.some((src) => src.castShadow);
+    mesh.receiveShadow = meshes.some((src) => src.receiveShadow);
+    mesh.name = `merged_${mat.name || mat.uuid.slice(0, 6)}`;
+    group.add(mesh);
+    meshes.forEach((src) => {
+      doomed.push(src);
+    });
+    mergedCount += 1;
+  });
+
+  doomed.forEach((mesh) => {
+    mesh.parent?.remove(mesh);
+    if (mesh.geometry) mesh.geometry.dispose();
+  });
+
+  return mergedCount;
+}
+
+export function optimizeStaticChassis(chassisGroup) {
+  return mergeGroupByMaterial(chassisGroup, { skipToggleGroups: true });
+}
+
+export function collapseStandardVertexPbr(group, options = {}) {
+  const { skipToggleGroups = false } = options;
+  if (!group) return 0;
+  group.updateMatrixWorld(true);
+
+  const meshes = [];
+  group.traverse((obj) => {
+    if (!obj.isMesh || obj.isInstancedMesh || !obj.geometry) return;
+    if (skipToggleGroups && isInsideToggleGroup(obj, group)) return;
+    if (!isCollapsibleStandard(obj.material)) return;
+    meshes.push(obj);
+  });
+  if (meshes.length < 2) return 0;
+
+  const geos = [];
+  const kept = [];
+  meshes.forEach((mesh) => {
+    const geo = prepareGeometry(mesh, group);
+    if (!geo) return;
+    bakePartAttributes(geo, mesh.material);
+    geos.push(geo);
+    kept.push(mesh);
+  });
+  if (geos.length < 2) {
+    geos.forEach((g) => g.dispose());
+    return 0;
+  }
+
+  const merged = mergeGeometries(geos, false);
+  geos.forEach((g) => g.dispose());
+  if (!merged) return 0;
+
+  const mesh = new THREE.Mesh(merged, getVertexPbrMaterial());
+  mesh.castShadow = kept.some((src) => src.castShadow);
+  mesh.receiveShadow = kept.some((src) => src.receiveShadow);
+  mesh.name = 'merged_vertex_pbr';
+  group.add(mesh);
+  kept.forEach((src) => {
+    src.parent?.remove(src);
+    src.geometry?.dispose();
+  });
+  return 1;
+}
+
+function optimizeCarRig(rig) {
+  rig.chassisGroup.children.forEach((child) => {
+    if (!TOGGLE_GROUP.test(child.name || '')) return;
+    mergeGroupByMaterial(child);
+    collapseStandardVertexPbr(child);
+  });
+  optimizeStaticChassis(rig.chassisGroup);
+  collapseStandardVertexPbr(rig.chassisGroup, { skipToggleGroups: true });
+  atlasStaticDecals(rig.chassisGroup, { skipToggleGroups: true });
+  rig.chassisGroup.children.forEach((child) => {
+    if (TOGGLE_GROUP.test(child.name || '')) atlasStaticDecals(child);
+  });
+  optimizeWheels(rig);
+  optimizeBrakes(rig);
+  rebuildWheelInstances(rig);
+  rebuildBrakeInstances(rig);
+}
+
+function optimizeWheels(rig) {
+  rig.wheelRig.sideGroups.forEach((mount) => {
+    mount.children.forEach((child) => {
+      mergeGroupByMaterial(child);
+      collapseStandardVertexPbr(child);
+    });
+  });
+}
+
+function optimizeBrakes(rig) {
+  const seen = new Set();
+  rig.wheelRig.sideGroups.forEach((mount) => {
+    const sideGroup = mount.parent;
+    if (!sideGroup || seen.has(sideGroup)) return;
+    seen.add(sideGroup);
+    let brakeRoot = sideGroup.getObjectByName('brakeMergeRoot');
+    if (!brakeRoot) {
+      brakeRoot = new THREE.Group();
+      brakeRoot.name = 'brakeMergeRoot';
+      const movers = [];
+      sideGroup.children.forEach((child) => {
+        if (child !== mount && child.isMesh) movers.push(child);
+      });
+      movers.forEach((mesh) => brakeRoot.add(mesh));
+      sideGroup.add(brakeRoot);
+    }
+    mergeGroupByMaterial(brakeRoot);
+    collapseStandardVertexPbr(brakeRoot);
+  });
+}
+
+function rebuildWheelInstances(rig) {
+  clearInstances(rig, 'wheelInstances');
+  const sources = [];
+  rig.wheelRig.sideGroups.forEach((mount) => {
+    mount.traverse((obj) => {
+      if (obj.isMesh) sources.push(obj);
+    });
+    mount.visible = false;
+  });
+  rig.wheelInstances = createInstances(rig.root, sources);
+}
+
+function rebuildBrakeInstances(rig) {
+  clearInstances(rig, 'brakeInstances');
+  const sources = [];
+  const seen = new Set();
+  rig.wheelRig.sideGroups.forEach((mount) => {
+    const sideGroup = mount.parent;
+    if (!sideGroup || seen.has(sideGroup)) return;
+    seen.add(sideGroup);
+    sideGroup.traverse((obj) => {
+      if (!obj.isMesh) return;
+      let node = obj;
+      let underWheel = false;
+      while (node && node !== sideGroup) {
+        if (node === mount) underWheel = true;
+        node = node.parent;
+      }
+      if (!underWheel) sources.push(obj);
+    });
+    sideGroup.children.forEach((child) => {
+      if (child !== mount) child.visible = false;
+    });
+  });
+  rig.brakeInstances = createInstances(rig.root, sources);
+}
+
+function createInstances(root, sources) {
+  const buckets = new Map();
+  sources.forEach((mesh) => {
+    const key = `${mesh.material.uuid}|${mesh.geometry.attributes.position.count}`;
+    if (!buckets.has(key)) buckets.set(key, { mat: mesh.material, geo: mesh.geometry, meshes: [] });
+    buckets.get(key).meshes.push(mesh);
+  });
+  const instances = [];
+  buckets.forEach(({ mat, geo, meshes }) => {
+    const inst = new THREE.InstancedMesh(geo, mat, meshes.length);
+    inst.castShadow = meshes.some((mesh) => mesh.castShadow);
+    inst.receiveShadow = meshes.some((mesh) => mesh.receiveShadow);
+    inst.frustumCulled = false;
+    root.add(inst);
+    instances.push({ inst, meshes });
+  });
+  return instances;
+}
+
+function updateDrawInstances(rig) {
+  rig.root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(rig.root.matrixWorld).invert();
+  const local = new THREE.Matrix4();
+  [...(rig.wheelInstances || []), ...(rig.brakeInstances || [])].forEach(({ inst, meshes }) => {
+    meshes.forEach((mesh, i) => {
+      mesh.updateMatrixWorld(true);
+      local.copy(inv).multiply(mesh.matrixWorld);
+      inst.setMatrixAt(i, local);
+    });
+    inst.instanceMatrix.needsUpdate = true;
+  });
+}
+
+function clearInstances(rig, key) {
+  (rig[key] || []).forEach(({ inst }) => {
+    inst.parent?.remove(inst);
+  });
+  rig[key] = [];
 }
 
 function spinWheels(rig, deltaDistMeters) {
@@ -64,64 +289,26 @@ function makeBeam(x) {
   return spot;
 }
 
-function optimizeWheels(rig) {
-  rig.wheelRig.sideGroups.forEach((mount) => optimizeStaticChassis(mount));
+function collectInstanced(inst, root, buckets, doomed) {
+  const mat = inst.material;
+  if (!mat || Array.isArray(mat)) return;
+  const key = mat.uuid;
+  if (!buckets.has(key)) buckets.set(key, { mat, geos: [], meshes: [] });
+  const matrix = new THREE.Matrix4();
+  for (let i = 0; i < inst.count; i++) {
+    inst.getMatrixAt(i, matrix);
+    const geo = prepareGeometryFrom(inst.geometry, matrix.clone().premultiply(inst.matrixWorld), root);
+    if (geo) buckets.get(key).geos.push(geo);
+  }
+  buckets.get(key).meshes.push(inst);
 }
 
-export function optimizeStaticChassis(chassisGroup) {
-  const buckets = new Map();
-  const doomed = [];
-
-  chassisGroup.updateMatrixWorld(true);
-  chassisGroup.traverse((obj) => {
-    if (!obj.isMesh || !obj.geometry || obj.isInstancedMesh) return;
-    if (shouldSkip(obj)) return;
-    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-    if (mats.length !== 1) return;
-    const mat = mats[0];
-    if (!mat || mat.transparent) return;
-    const key = mat.uuid;
-    if (!buckets.has(key)) buckets.set(key, { mat, meshes: [] });
-    buckets.get(key).meshes.push(obj);
-  });
-
-  buckets.forEach(({ mat, meshes }) => {
-    if (meshes.length < 2) return;
-    const geos = [];
-    const groupMeshes = [];
-    meshes.forEach((mesh) => {
-      const geo = prepareGeometry(mesh, chassisGroup);
-      if (!geo) return;
-      geos.push(geo);
-      groupMeshes.push(mesh);
-    });
-    if (geos.length < 2) {
-      geos.forEach((g) => g.dispose());
-      return;
-    }
-    const merged = mergeGeometries(geos, false);
-    geos.forEach((g) => g.dispose());
-    if (!merged) return;
-    const combined = new THREE.Mesh(merged, mat);
-    combined.castShadow = true;
-    combined.receiveShadow = true;
-    combined.name = `merged_${mat.name || mat.uuid.slice(0, 6)}`;
-    chassisGroup.add(combined);
-    doomed.push(...groupMeshes);
-  });
-
-  doomed.forEach((mesh) => {
-    mesh.parent?.remove(mesh);
-  });
-
-  chassisGroup.userData.mergeStats = {
-    buckets: buckets.size,
-    removed: doomed.length,
-  };
+function prepareGeometry(mesh, root) {
+  return prepareGeometryFrom(mesh.geometry, mesh.matrixWorld, root);
 }
 
-function prepareGeometry(mesh, chassisGroup) {
-  const geo = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+function prepareGeometryFrom(source, worldMatrix, root) {
+  const geo = source.index ? source.toNonIndexed() : source.clone();
   if (!geo.getAttribute('position')) {
     geo.dispose();
     return null;
@@ -134,17 +321,191 @@ function prepareGeometry(mesh, chassisGroup) {
   Object.keys(geo.attributes).forEach((name) => {
     if (name !== 'position' && name !== 'normal' && name !== 'uv') geo.deleteAttribute(name);
   });
-  geo.applyMatrix4(mesh.matrixWorld);
-  const local = new THREE.Matrix4().copy(chassisGroup.matrixWorld).invert();
+  geo.applyMatrix4(worldMatrix);
+  const local = new THREE.Matrix4().copy(root.matrixWorld).invert();
   geo.applyMatrix4(local);
   geo.morphAttributes = {};
   return geo;
 }
 
-function shouldSkip(obj) {
-  let node = obj;
-  while (node) {
-    if (node.name && SKIP_NAME.test(node.name)) return true;
+function bakePartAttributes(geo, material) {
+  const count = geo.getAttribute('position').count;
+  const colors = new Float32Array(count * 3);
+  const roughness = new Float32Array(count);
+  const metalness = new Float32Array(count);
+  const color = material.color || new THREE.Color(0xffffff);
+  const rough = material.roughness ?? 1;
+  const metal = material.metalness ?? 0;
+  for (let i = 0; i < count; i++) {
+    colors[i * 3] = color.r;
+    colors[i * 3 + 1] = color.g;
+    colors[i * 3 + 2] = color.b;
+    roughness[i] = rough;
+    metalness[i] = metal;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.setAttribute('partRoughness', new THREE.BufferAttribute(roughness, 1));
+  geo.setAttribute('partMetalness', new THREE.BufferAttribute(metalness, 1));
+}
+
+function atlasStaticDecals(group, options = {}) {
+  const { skipToggleGroups = false } = options;
+  if (!group) return 0;
+  group.updateMatrixWorld(true);
+  const meshes = [];
+  group.traverse((obj) => {
+    if (!obj.isMesh || obj.isInstancedMesh || !obj.geometry) return;
+    if (skipToggleGroups && isInsideToggleGroup(obj, group)) return;
+    if (!isAtlasDecal(obj.material)) return;
+    meshes.push(obj);
+  });
+  if (meshes.length < 2) return 0;
+
+  const cell = 256;
+  const cols = Math.ceil(Math.sqrt(meshes.length));
+  const rows = Math.ceil(meshes.length / cols);
+  const canvas = document.createElement('canvas');
+  canvas.width = cols * cell;
+  canvas.height = rows * cell;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const geos = [];
+  const kept = [];
+  meshes.forEach((mesh, index) => {
+    const image = mesh.material.map?.image;
+    if (!image) return;
+    const col = index % cols;
+    const row = Math.floor(index / cols);
+    ctx.drawImage(image, col * cell, row * cell, cell, cell);
+    const geo = prepareGeometry(mesh, group);
+    if (!geo) return;
+    bakePartAttributes(geo, mesh.material);
+    const uv = geo.getAttribute('uv');
+    const pad = 0.5 / cell;
+    const scaleU = (1 - pad * 2) / cols;
+    const scaleV = (1 - pad * 2) / rows;
+    const offsetU = col / cols + pad / cols;
+    const offsetV = 1 - (row + 1) / rows + pad / rows;
+    for (let i = 0; i < uv.count; i++) {
+      const u = THREE.MathUtils.clamp(uv.getX(i), 0, 1);
+      const v = THREE.MathUtils.clamp(uv.getY(i), 0, 1);
+      uv.setXY(i, offsetU + u * scaleU, offsetV + v * scaleV);
+    }
+    uv.needsUpdate = true;
+    geos.push(geo);
+    kept.push(mesh);
+  });
+  if (geos.length < 2) {
+    geos.forEach((g) => g.dispose());
+    return 0;
+  }
+  const merged = mergeGeometries(geos, false);
+  geos.forEach((g) => g.dispose());
+  if (!merged) return 0;
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  texture.needsUpdate = true;
+  const material = getVertexPbrMaterial(texture);
+  const mesh = new THREE.Mesh(merged, material);
+  mesh.castShadow = kept.some((src) => src.castShadow);
+  mesh.receiveShadow = kept.some((src) => src.receiveShadow);
+  mesh.name = 'merged_decal_atlas';
+  group.add(mesh);
+  kept.forEach((src) => {
+    src.parent?.remove(src);
+    src.geometry?.dispose();
+  });
+  return 1;
+}
+
+function isAtlasDecal(material) {
+  if (!material || Array.isArray(material)) return false;
+  if (material.type !== 'MeshStandardMaterial') return false;
+  if (!material.map || material.transparent || material.opacity < 1) return false;
+  if (material.userData?.livery) return false;
+  if (material.emissive && material.emissive.getHex() !== 0) return false;
+  return true;
+}
+
+function isCollapsibleStandard(material) {
+  if (!material || Array.isArray(material)) return false;
+  if (material.type !== 'MeshStandardMaterial') return false;
+  if (material.map || material.transparent || material.opacity < 1) return false;
+  if (material.side === THREE.DoubleSide) return false;
+  if (material.emissive && material.emissive.getHex() !== 0) return false;
+  if (material.vertexColors) return false;
+  return true;
+}
+
+let vertexPbrMaterial = null;
+const mappedPbrMaterials = new WeakMap();
+function getVertexPbrMaterial(map = null) {
+  if (map) {
+    if (mappedPbrMaterials.has(map)) return mappedPbrMaterials.get(map);
+    const mapped = createVertexPbrMaterial(map);
+    mappedPbrMaterials.set(map, mapped);
+    return mapped;
+  }
+  if (vertexPbrMaterial) return vertexPbrMaterial;
+  vertexPbrMaterial = createVertexPbrMaterial(null);
+  return vertexPbrMaterial;
+}
+
+function createVertexPbrMaterial(map) {
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map,
+    vertexColors: true,
+    roughness: 1,
+    metalness: 1,
+  });
+  mat.name = map ? 'vertexPbrMap' : 'vertexPbr';
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+attribute float partRoughness;
+attribute float partMetalness;
+varying float vPartRoughness;
+varying float vPartMetalness;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+vPartRoughness = partRoughness;
+vPartMetalness = partMetalness;`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying float vPartRoughness;
+varying float vPartMetalness;`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+roughnessFactor = vPartRoughness;`,
+      )
+      .replace(
+        '#include <metalnessmap_fragment>',
+        `#include <metalnessmap_fragment>
+metalnessFactor = vPartMetalness;`,
+      );
+  };
+  mat.customProgramCacheKey = () => (map ? 'vertex-pbr-map-v1' : 'vertex-pbr-v1');
+  return mat;
+}
+
+function isInsideToggleGroup(obj, root) {
+  let node = obj.parent;
+  while (node && node !== root) {
+    if (TOGGLE_GROUP.test(node.name || '')) return true;
     node = node.parent;
   }
   return false;

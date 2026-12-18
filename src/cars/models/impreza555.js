@@ -680,13 +680,13 @@ function buildImpreza555() {
       roughness: 0.55,
       metalness: 0.18
     }),
-    sunstrip: new THREE.MeshStandardMaterial({
+    sunstrip: Object.assign(new THREE.MeshStandardMaterial({
       map: tex.sunstripTex,
       roughness: 0.28,
       metalness: 0.18,
       transparent: false,
       depthWrite: true
-    }),
+    }), { userData: { livery: true } }),
     rollCage: new THREE.MeshStandardMaterial({
       color: 0x1d5bbf,
       roughness: 0.34,
@@ -1634,15 +1634,25 @@ function buildImpreza555() {
   addMesh(chassisGroup, new THREE.BoxGeometry(1.06, 0.012, 0.048), mats.trim, [0, 0.586, -2.138], [0.29, 0, 0], false);
 
   // Right-side Stainless Exhaust Tip
-  const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.048, 0.26, 14), mats.chrome);
+  const exhaustMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.30 });
+  const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.048, 0.26, 14), exhaustMat);
   exhaust.rotation.x = Math.PI / 2;
   exhaust.rotation.z = 0.10;
-  exhaust.position.set(0.48, 0.26, -2.12);
+  exhaust.position.set(0.48, 0.285, -2.08);
   exhaust.castShadow = true;
+  exhaust.name = 'exhaustTip';
+  const exhaustBore = new THREE.Mesh(
+    new THREE.CircleGeometry(0.032, 14),
+    new THREE.MeshStandardMaterial({ color: 0x0f1318, roughness: 0.92, metalness: 0.05 })
+  );
+  exhaustBore.rotation.x = Math.PI / 2;
+  exhaustBore.position.y = -0.131;
+  exhaust.add(exhaustBore);
   chassisGroup.add(exhaust);
 
   // Selectable Rear Wings seated flush into trunk deck (y = 0.90)
   const wingGrpA = new THREE.Group();
+  wingGrpA.name = 'wingGrpA';
   wingGrpA.position.set(0, 0.90, -1.94);
   addMesh(wingGrpA, new THREE.BoxGeometry(1.44, 0.042, 0.21), mats.bodySolid, [0, 0.115, -0.02], [0.06, 0, 0]);
   [-0.70, 0.70].forEach((wx) => addMesh(wingGrpA, new THREE.BoxGeometry(0.05, 0.14, 0.26), mats.bodySolid, [wx, 0.055, 0.02]));
@@ -1650,6 +1660,7 @@ function buildImpreza555() {
   chassisGroup.add(wingGrpA);
 
   const wingWRC97 = new THREE.Group();
+  wingWRC97.name = 'wingWRC97';
   wingWRC97.position.set(0, 0.90, -1.95);
   wingWRC97.visible = false;
   [-0.70, 0.70].forEach((wx) => addMesh(wingWRC97, new THREE.BoxGeometry(0.045, 0.36, 0.36), mats.bodySolid, [wx, 0.165, 0]));
@@ -1700,6 +1711,7 @@ function buildImpreza555() {
 
   // 6. Removable Night-Stage 4-Lamp Rally Light Pod (mounted flush on bonnet)
   const lightPodGroup = new THREE.Group();
+  lightPodGroup.name = 'lightPodGroup';
   lightPodGroup.position.set(0, 0.805, 1.84);
   lightPodGroup.visible = false;
   chassisGroup.add(lightPodGroup);

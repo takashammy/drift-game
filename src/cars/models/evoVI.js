@@ -769,13 +769,13 @@ function buildEvoVI() {
       roughness: 0.55,
       metalness: 0.18
     }),
-    sunstrip: new THREE.MeshStandardMaterial({
+    sunstrip: Object.assign(new THREE.MeshStandardMaterial({
       map: tex.sunstripTex,
       roughness: 0.26,
       metalness: 0.14,
       transparent: false,
       depthWrite: true
-    }),
+    }), { userData: { livery: true } }),
     rollCage: new THREE.MeshStandardMaterial({
       color: 0xf1f5f9,
       roughness: 0.32,
@@ -2129,15 +2129,25 @@ function buildEvoVI() {
   });
 
   // Left-side Stainless Rally Exhaust Tip (+X = left in rear view, matches blueprint!)
-  const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.050, 0.28, 14), mats.chrome);
+  const exhaustMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.30 });
+  const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.050, 0.28, 14), exhaustMat);
   exhaust.rotation.x = Math.PI / 2;
   exhaust.rotation.z = -0.06;
-  exhaust.position.set(0.48, 0.268, getRearTailZ(0.48, 0.268) + 0.06);
+  exhaust.position.set(0.48, 0.293, getRearTailZ(0.48, 0.293) + 0.10);
   exhaust.castShadow = true;
+  exhaust.name = 'exhaustTip';
+  const exhaustBore = new THREE.Mesh(
+    new THREE.CircleGeometry(0.034, 14),
+    new THREE.MeshStandardMaterial({ color: 0x0f1318, roughness: 0.92, metalness: 0.05 })
+  );
+  exhaustBore.rotation.x = Math.PI / 2;
+  exhaustBore.position.y = -0.141;
+  exhaust.add(exhaustBore);
   chassisGroup.add(exhaust);
 
   // 6. Authentic 1999 Evo VI Bi-Plane Rear Wing (Compact Roof-Aligned Span, Arched Lower Deck & Swept Endplates)
   const wingBiplane = new THREE.Group();
+  wingBiplane.name = 'wingBiplane';
   wingBiplane.position.set(0, 0.922, -1.94);
 
   // Sharply swept-back tapered side endplate profile in YZ plane (matches Tamiya 24220 side profile!)
@@ -2202,6 +2212,7 @@ function buildEvoVI() {
 
   // Optional Group A Single-Plane Wing
   const wingLow = new THREE.Group();
+  wingLow.name = 'wingLow';
   wingLow.position.set(0, 0.922, -1.94);
   wingLow.visible = false;
   [-0.625, 0.625].forEach((wx) => {
@@ -2250,6 +2261,7 @@ function buildEvoVI() {
 
   // 9. Removable Night-Stage 4-Lamp Rally Light Pod (mounted flush on curved bonnet)
   const lightPodGroup = new THREE.Group();
+  lightPodGroup.name = 'lightPodGroup';
   lightPodGroup.position.set(0, getBonnetY(0, 1.85) + 0.005, 1.85);
   lightPodGroup.visible = false;
   chassisGroup.add(lightPodGroup);

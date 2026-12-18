@@ -88,6 +88,7 @@ function syncCar(dt) {
   car.setSteerAngle(vehicle.steerAngleDeg);
   car.setBrakes(readInput().brake > 0.1 || readInput().handbrake > 0.1);
   car.spinWheels(telemetry.forwardSpeedMs * dt);
+  car.updateDrawInstances();
 }
 
 function handleHotkeys() {
