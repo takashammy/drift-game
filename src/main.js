@@ -5,9 +5,9 @@ import {
   createDefaultViews,
   createRenderer,
   createSceneBundle,
-  followSunShadow,
+  followSplitShadow,
   readRenderStats,
-  renderViewports,
+  renderSplitScreen,
 } from './engine/renderer.js';
 import { createChaseCamera, cycleCameraMode, updateChaseCamera } from './engine/camera.js';
 import { consumeKey, readInput, setExternalInput } from './engine/input.js';
@@ -31,33 +31,19 @@ scene.add(track.group);
 const effects = createEffects();
 scene.add(effects.group);
 
-const chase = createChaseCamera();
 const carIds = listCarIds();
-let carIndex = 0;
-let car = loadCar(carIds[carIndex]);
-scene.add(car.root);
-car.optimizeStaticChassis();
-
-let tuning = cloneTuning('rally');
-let vehicle = createVehicle(carIds[carIndex], tuning);
-resetVehicle(vehicle, track.spawns.skidpad);
-
-let livery = 'rally';
-let tires = 'gravel';
-let lightPod = true;
+let splitScreen = false;
 let night = false;
-let telemetry = stepPhysics(vehicle, readInput(), track, 0);
-let prevGear = telemetry.gear;
-let prevGutter = false;
-let prevAirborne = false;
-let prevWall = 0;
+let spawnName = 'skidpad';
+const players = [createPlayer(1, 'impreza555'), createPlayer(2, 'evoVI')];
 
 const rtcHost = createRtcHost({
   onInput: (slot, packet) => setExternalInput(slot, packet),
   onStatus: renderPairStatus,
 });
 
-applyCarVisuals();
+applyPlayerVisuals(players[0]);
+setSplitScreen(false);
 
 const clock = new THREE.Clock();
 let accumulator = 0;
@@ -68,97 +54,185 @@ let fpsTimer = 0;
 bindUi();
 requestAnimationFrame(loop);
 
+function createPlayer(slot, carId) {
+  const carRig = loadCar(carId);
+  scene.add(carRig.root);
+  carRig.optimizeStaticChassis();
+  const tuning = cloneTuning('rally');
+  const vehicle = createVehicle(carId, tuning);
+  resetVehicle(vehicle, spawnFor(slot, track.spawns.skidpad));
+  const player = {
+    slot,
+    carId,
+    carRig,
+    vehicle,
+    tuning,
+    cameraController: createChaseCamera(),
+    telemetry: null,
+    input: { steer: 0, throttle: 0, brake: 0, handbrake: 0, source: 'KEYBOARD' },
+    livery: 'rally',
+    tires: 'gravel',
+    lightPod: true,
+    prevGear: 1,
+    prevGutter: false,
+    prevAirborne: false,
+    prevWall: 0,
+  };
+  player.telemetry = stepPhysics(vehicle, player.input, track, 0);
+  player.prevGear = player.telemetry.gear;
+  return player;
+}
+
+function activePlayers() {
+  return splitScreen ? players : [players[0]];
+}
+
+function spawnFor(slot, base) {
+  if (slot === 1) return { ...base };
+  return { x: base.x + 4.6, z: base.z - 1.5, yaw: base.yaw };
+}
+
 function loop() {
   const rawDt = clock.getDelta();
   const dt = Math.min(rawDt, RENDER_CONFIG.maxDeltaSec);
   handleHotkeys();
-  const input = readInput();
+  const live = activePlayers();
+  for (const player of live) player.input = readInput(player.slot);
+
   accumulator += dt;
   const step = 1 / RENDER_CONFIG.physicsHz;
   while (accumulator >= step) {
-    telemetry = stepPhysics(vehicle, input, track, step);
+    for (const player of live) {
+      player.telemetry = stepPhysics(player.vehicle, player.input, track, step);
+    }
     accumulator -= step;
   }
 
-  syncCar(dt);
-  updateChaseCamera(chase, telemetry, dt);
-  followSunShadow(lights, car.root.position);
-  effects.update(telemetry, dt);
+  for (const player of live) {
+    syncCar(player, dt);
+    updateChaseCamera(player.cameraController, player.telemetry, dt);
+  }
+  followSplitShadow(lights, live.map((player) => player.carRig.root.position), splitScreen);
+  effects.update(live.map((player) => player.telemetry), dt);
   rtcHost.tick();
-  pushPhoneFeedback();
-  renderViewports(renderer, scene, createDefaultViews(chase.camera));
+  for (const player of live) pushPhoneFeedback(player);
+
+  const views = splitScreen
+    ? createDefaultViews(players[0].cameraController.camera, players[1].cameraController.camera)
+    : createDefaultViews(players[0].cameraController.camera);
+  renderSplitScreen(scene, views);
   updateHud(rawDt);
   requestAnimationFrame(loop);
 }
 
-function syncCar(dt) {
-  car.root.position.copy(vehicle.pos);
-  car.root.rotation.y = vehicle.yaw;
-  car.chassisGroup.position.y = tuning.rideHeightOffset + vehicle.heave * 0.0;
-  car.chassisGroup.rotation.x = vehicle.pitch;
-  car.chassisGroup.rotation.z = vehicle.roll;
-  car.setSteerAngle(vehicle.steerAngleDeg);
-  car.setBrakes(readInput().brake > 0.1 || readInput().handbrake > 0.1);
-  car.spinWheels(telemetry.forwardSpeedMs * dt);
-  car.updateDrawInstances();
+function syncCar(player, dt) {
+  const { carRig, vehicle, tuning, telemetry, input } = player;
+  carRig.root.position.copy(vehicle.pos);
+  carRig.root.rotation.y = vehicle.yaw;
+  carRig.chassisGroup.position.y = tuning.rideHeightOffset + vehicle.heave * 0.0;
+  carRig.chassisGroup.rotation.x = vehicle.pitch;
+  carRig.chassisGroup.rotation.z = vehicle.roll;
+  carRig.setSteerAngle(vehicle.steerAngleDeg);
+  carRig.setBrakes(input.brake > 0.1 || input.handbrake > 0.1);
+  carRig.spinWheels(telemetry.forwardSpeedMs * dt);
+  carRig.updateDrawInstances();
 }
 
 function handleHotkeys() {
-  if (consumeKey('Tab')) {
-    carIndex = (carIndex + 1) % carIds.length;
-    swapCar(carIds[carIndex]);
-  }
+  if (consumeKey('F2')) setSplitScreen(!splitScreen);
+  if (consumeKey('Tab')) swapCar(players[0], nextCarId(players[0].carId));
   if (consumeKey('KeyN')) {
     night = !night;
     applyLightingMode(scene, renderer, lights, night);
-    car.setHeadlights(true);
-    car.setNightBeams(night);
+    for (const player of players) {
+      player.carRig.setHeadlights(true);
+      player.carRig.setNightBeams(night);
+    }
   }
   if (consumeKey('KeyH')) document.getElementById('debug-hud').classList.toggle('visible');
-  if (consumeKey('KeyC')) cycleCameraMode(chase);
+  if (consumeKey('KeyC')) {
+    for (const player of activePlayers()) cycleCameraMode(player.cameraController);
+  }
   if (consumeKey('KeyL')) {
-    livery = livery === 'rally' ? 'clean' : 'rally';
-    car.setLivery(livery);
+    for (const player of activePlayers()) {
+      player.livery = player.livery === 'rally' ? 'clean' : 'rally';
+      player.carRig.setLivery(player.livery);
+    }
   }
   if (consumeKey('KeyT')) {
-    tires = tires === 'gravel' ? 'tarmac' : tires === 'tarmac' ? 'snow' : 'gravel';
-    car.setTireSetup(tires);
+    for (const player of activePlayers()) {
+      player.tires = player.tires === 'gravel' ? 'tarmac' : player.tires === 'tarmac' ? 'snow' : 'gravel';
+      player.carRig.setTireSetup(player.tires);
+    }
   }
   if (consumeKey('KeyP')) {
-    lightPod = !lightPod;
-    car.setLightPod(lightPod);
+    for (const player of activePlayers()) {
+      player.lightPod = !player.lightPod;
+      player.carRig.setLightPod(player.lightPod);
+    }
   }
-  if (consumeKey('Digit1')) resetVehicle(vehicle, track.spawns.skidpad);
-  if (consumeKey('Digit2')) resetVehicle(vehicle, track.spawns.touge);
-  if (consumeKey('Digit3')) resetVehicle(vehicle, track.spawns.gravel);
-  if (consumeKey('Digit4')) resetVehicle(vehicle, track.spawns.snow);
-  if (consumeKey('Digit5')) resetVehicle(vehicle, track.spawns.ramp);
-  if (consumeKey('Digit6')) resetVehicle(vehicle, track.spawns.slalom);
+  if (consumeKey('Digit1')) resetPlayers('skidpad');
+  if (consumeKey('Digit2')) resetPlayers('touge');
+  if (consumeKey('Digit3')) resetPlayers('gravel');
+  if (consumeKey('Digit4')) resetPlayers('snow');
+  if (consumeKey('Digit5')) resetPlayers('ramp');
+  if (consumeKey('Digit6')) resetPlayers('slalom');
 }
 
-function swapCar(carId) {
-  scene.remove(car.root);
-  car = loadCar(carId);
-  scene.add(car.root);
-  car.optimizeStaticChassis();
-  vehicle = createVehicle(carId, tuning);
-  resetVehicle(vehicle, track.spawns.skidpad);
-  applyCarVisuals();
+function nextCarId(carId) {
+  const index = carIds.indexOf(carId);
+  return carIds[(index + 1) % carIds.length];
 }
 
-function applyCarVisuals() {
-  car.setLivery(livery);
-  car.setTireSetup(tires);
-  car.setLightPod(lightPod);
-  car.setHeadlights(true);
-  car.setRideHeight(tuning.rideHeightOffset);
-  car.setNightBeams(night);
+function swapCar(player, carId) {
+  scene.remove(player.carRig.root);
+  player.carId = carId;
+  player.carRig = loadCar(carId);
+  scene.add(player.carRig.root);
+  player.carRig.optimizeStaticChassis();
+  player.vehicle = createVehicle(carId, player.tuning);
+  resetVehicle(player.vehicle, spawnFor(player.slot, track.spawns[spawnName]));
+  player.telemetry = stepPhysics(player.vehicle, player.input, track, 0);
+  applyPlayerVisuals(player);
+  player.carRig.root.visible = player.slot === 1 || splitScreen;
 }
 
-function pushPhoneFeedback() {
-  rtcHost.sendTelemetry(1, {
+function applyPlayerVisuals(player) {
+  player.carRig.setLivery(player.livery);
+  player.carRig.setTireSetup(player.tires);
+  player.carRig.setLightPod(player.lightPod);
+  player.carRig.setHeadlights(true);
+  player.carRig.setRideHeight(player.tuning.rideHeightOffset);
+  player.carRig.setNightBeams(night);
+}
+
+function resetPlayers(name) {
+  spawnName = name;
+  for (const player of players) {
+    resetVehicle(player.vehicle, spawnFor(player.slot, track.spawns[name]));
+    player.telemetry = stepPhysics(player.vehicle, player.input, track, 0);
+  }
+}
+
+function setSplitScreen(on) {
+  splitScreen = on;
+  players[1].carRig.root.visible = on;
+  if (on) {
+    resetVehicle(players[1].vehicle, spawnFor(2, track.spawns[spawnName]));
+    players[1].telemetry = stepPhysics(players[1].vehicle, players[1].input, track, 0);
+    applyPlayerVisuals(players[1]);
+  }
+  const button = document.getElementById('split-toggle');
+  button.textContent = on ? '2P Split' : '1P';
+  button.classList.toggle('active', on);
+  document.getElementById('hud').style.display = on ? 'none' : '';
+}
+
+function pushPhoneFeedback(player) {
+  const telemetry = player.telemetry;
+  rtcHost.sendTelemetry(player.slot, {
     t: 'tel',
-    slot: 1,
+    slot: player.slot,
     speedKmh: telemetry.speedKmh,
     rpm: telemetry.rpm,
     maxRpm: 8200,
@@ -168,16 +242,16 @@ function pushPhoneFeedback() {
     gutterHooked: telemetry.gutterHooked,
     isDrifting: telemetry.isDrifting,
   });
-  if (telemetry.gutterHooked && !prevGutter) rtcHost.sendHaptic(1, 'gutter_enter', 0.85);
-  if (telemetry.wallHitImpulse > 1.2 && prevWall <= 1.2) {
-    rtcHost.sendHaptic(1, 'wall_hit', Math.min(1, telemetry.wallHitImpulse / 12));
+  if (telemetry.gutterHooked && !player.prevGutter) rtcHost.sendHaptic(player.slot, 'gutter_enter', 0.85);
+  if (telemetry.wallHitImpulse > 1.2 && player.prevWall <= 1.2) {
+    rtcHost.sendHaptic(player.slot, 'wall_hit', Math.min(1, telemetry.wallHitImpulse / 12));
   }
-  if (telemetry.gear !== prevGear) rtcHost.sendHaptic(1, 'gear_shift', 0.55);
-  if (prevAirborne && !telemetry.airborne) rtcHost.sendHaptic(1, 'jump_land', 0.8);
-  prevGutter = telemetry.gutterHooked;
-  prevWall = telemetry.wallHitImpulse;
-  prevGear = telemetry.gear;
-  prevAirborne = telemetry.airborne;
+  if (telemetry.gear !== player.prevGear) rtcHost.sendHaptic(player.slot, 'gear_shift', 0.55);
+  if (player.prevAirborne && !telemetry.airborne) rtcHost.sendHaptic(player.slot, 'jump_land', 0.8);
+  player.prevGutter = telemetry.gutterHooked;
+  player.prevWall = telemetry.wallHitImpulse;
+  player.prevGear = telemetry.gear;
+  player.prevAirborne = telemetry.airborne;
 }
 
 function renderPairStatus(state) {
@@ -188,7 +262,7 @@ function renderPairStatus(state) {
   code.textContent = state.roomCode || '----';
   url.textContent = state.pairingUrl || 'Starting pairing…';
   const label = (slot, name) => `${name}: ${state.slots[slot].state}${state.slots[slot].device ? ` · ${state.slots[slot].device}` : ''}`;
-  slots.innerHTML = `${label(1, 'P1 Wheel')}<br>${label(2, 'P2 Wheel (Ready for Phase 4)')}`;
+  slots.innerHTML = `${label(1, 'P1 Wheel')}<br>${label(2, 'P2 Wheel')}`;
 }
 
 function bindUi() {
@@ -199,6 +273,7 @@ function bindUi() {
     await rtcHost.renderQr(document.getElementById('pair-qr'));
   });
   document.getElementById('pair-close').addEventListener('click', () => modal.classList.remove('open'));
+  document.getElementById('split-toggle').addEventListener('click', () => setSplitScreen(!splitScreen));
   const panel = document.getElementById('tuning-panel');
   document.getElementById('tuning-toggle').addEventListener('click', () => {
     panel.classList.toggle('collapsed');
@@ -214,25 +289,30 @@ function bindUi() {
 function bindSlider(id, labelId, key, digits) {
   const el = document.getElementById(id);
   el.addEventListener('input', () => {
-    tuning[key] = Number(el.value);
+    for (const player of players) {
+      player.tuning[key] = Number(el.value);
+      setVehicleTuning(player.vehicle, player.tuning);
+      if (key === 'rideHeightOffset') player.carRig.setRideHeight(player.tuning.rideHeightOffset);
+    }
     document.getElementById(labelId).textContent = Number(el.value).toFixed(digits);
-    setVehicleTuning(vehicle, tuning);
-    if (key === 'rideHeightOffset') car.setRideHeight(tuning.rideHeightOffset);
   });
 }
 
 function applyPreset(name) {
-  tuning = cloneTuning(name);
-  setVehicleTuning(vehicle, tuning);
-  car.setRideHeight(tuning.rideHeightOffset);
-  document.getElementById('tune-bias').value = tuning.centerDiffRearBias;
-  document.getElementById('tune-assist').value = tuning.driftAssist;
-  document.getElementById('tune-steer').value = tuning.maxSteerDeg;
-  document.getElementById('tune-ride').value = tuning.rideHeightOffset;
-  document.getElementById('val-bias').textContent = tuning.centerDiffRearBias.toFixed(2);
-  document.getElementById('val-assist').textContent = tuning.driftAssist.toFixed(2);
-  document.getElementById('val-steer').textContent = String(tuning.maxSteerDeg);
-  document.getElementById('val-ride').textContent = tuning.rideHeightOffset.toFixed(2);
+  const preset = cloneTuning(name);
+  for (const player of players) {
+    player.tuning = { ...preset };
+    setVehicleTuning(player.vehicle, player.tuning);
+    player.carRig.setRideHeight(player.tuning.rideHeightOffset);
+  }
+  document.getElementById('tune-bias').value = preset.centerDiffRearBias;
+  document.getElementById('tune-assist').value = preset.driftAssist;
+  document.getElementById('tune-steer').value = preset.maxSteerDeg;
+  document.getElementById('tune-ride').value = preset.rideHeightOffset;
+  document.getElementById('val-bias').textContent = preset.centerDiffRearBias.toFixed(2);
+  document.getElementById('val-assist').textContent = preset.driftAssist.toFixed(2);
+  document.getElementById('val-steer').textContent = String(preset.maxSteerDeg);
+  document.getElementById('val-ride').textContent = preset.rideHeightOffset.toFixed(2);
 }
 
 function updateHud(dt) {
@@ -243,6 +323,7 @@ function updateHud(dt) {
     frames = 0;
     fpsTimer = 0;
   }
+  const telemetry = players[0].telemetry;
   document.getElementById('hud-speed').textContent = String(Math.round(telemetry.speedKmh));
   document.getElementById('hud-gear').textContent = String(telemetry.gear);
   document.getElementById('hud-rpm').textContent = String(Math.round(telemetry.rpm));
@@ -254,9 +335,11 @@ function updateHud(dt) {
   const stats = readRenderStats(renderer);
   document.getElementById('dbg-fps').textContent = fps.toFixed(0);
   document.getElementById('dbg-ms').textContent = (dt * 1000).toFixed(1);
-  document.getElementById('dbg-res').textContent = `${stats.width}x${stats.height}`;
+  document.getElementById('dbg-res').textContent = `${stats.width}x${stats.height}${splitScreen ? ' · 2P' : ''}`;
   document.getElementById('dbg-draws').textContent = String(stats.drawCalls);
   document.getElementById('dbg-tris').textContent = String(stats.triangles);
   document.getElementById('dbg-slip').textContent = `${telemetry.slipAngleDeg.toFixed(1)}°`;
-  document.getElementById('dbg-car').textContent = carIds[carIndex];
+  document.getElementById('dbg-car').textContent = splitScreen
+    ? `${players[0].carId} / ${players[1].carId}`
+    : players[0].carId;
 }

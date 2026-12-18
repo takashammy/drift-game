@@ -36,7 +36,10 @@ export function createEffects() {
       return g;
     })(),
     update(telemetry, dt) {
-      emit(telemetry);
+      const cars = Array.isArray(telemetry) ? telemetry : [telemetry];
+      for (const carTelemetry of cars) {
+        if (carTelemetry) emit(carTelemetry);
+      }
       stepPuffs(dt);
     },
   };

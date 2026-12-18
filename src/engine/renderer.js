@@ -16,6 +16,8 @@ const DAYLIGHT = {
   exposure: 1.08,
 };
 
+let boundRenderer = null;
+
 const NIGHT = {
   background: 0x070b14,
   fog: 0x070b14,
@@ -45,6 +47,7 @@ export function createRenderer(shell) {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.autoClear = false;
   shell.appendChild(renderer.domElement);
+  boundRenderer = renderer;
   fitCanvasCss(renderer.domElement);
   window.addEventListener('resize', () => fitCanvasCss(renderer.domElement));
   return renderer;
@@ -101,11 +104,37 @@ export function applyLightingMode(scene, renderer, lights, night) {
   renderer.toneMappingExposure = mode.exposure;
 }
 
-export function followSunShadow(lights, target) {
+export function followSunShadow(lights, target, frustum = RENDER_CONFIG.shadowFrustum) {
   const sun = lights.sun;
   sun.target.position.copy(target);
   sun.position.set(target.x + 18, target.y + 32, target.z + 12);
   sun.target.updateMatrixWorld();
+  setShadowFrustum(sun, frustum);
+}
+
+export function followSplitShadow(lights, positions, split) {
+  if (!split || positions.length < 2) {
+    followSunShadow(lights, positions[0], RENDER_CONFIG.shadowFrustum);
+    return RENDER_CONFIG.shadowFrustum;
+  }
+  const mid = positions[0].clone().add(positions[1]).multiplyScalar(0.5);
+  const separation = positions[0].distanceTo(positions[1]);
+  const frustum = Math.min(
+    RENDER_CONFIG.shadowFrustumSplit,
+    Math.max(RENDER_CONFIG.shadowFrustum, RENDER_CONFIG.shadowFrustum + separation * 0.4),
+  );
+  followSunShadow(lights, mid, frustum);
+  return frustum;
+}
+
+function setShadowFrustum(sun, frustum) {
+  const cam = sun.shadow.camera;
+  if (cam.right === frustum && cam.left === -frustum) return;
+  cam.left = -frustum;
+  cam.right = frustum;
+  cam.top = frustum;
+  cam.bottom = -frustum;
+  cam.updateProjectionMatrix();
 }
 
 export function createDefaultViews(camera1, camera2 = null) {
@@ -118,8 +147,14 @@ export function createDefaultViews(camera1, camera2 = null) {
   ];
 }
 
-export function renderViewports(renderer, scene, views) {
+let frameDrawCalls = 0;
+let frameTriangles = 0;
+
+export function renderSplitScreen(scene, views) {
+  const renderer = boundRenderer;
   const canvas = renderer.domElement;
+  frameDrawCalls = 0;
+  frameTriangles = 0;
   renderer.setScissorTest(true);
   renderer.setClearColor(scene.background || 0x000000, 1);
   renderer.clear();
@@ -128,18 +163,28 @@ export function renderViewports(renderer, scene, views) {
     renderer.setScissor(view.x, view.y, view.w, view.h);
     if (view.camera.isPerspectiveCamera) {
       view.camera.aspect = view.w / view.h;
+      // 32:9 split views need a tighter vertical FOV so the cars keep their size.
+      if (view.h < RENDER_CONFIG.height) view.camera.fov = Math.max(42, view.camera.fov - 8);
       view.camera.updateProjectionMatrix();
     }
     renderer.render(scene, view.camera);
+    // Three.js resets info after the shadow pass, so each view's color draws are added here.
+    frameDrawCalls += renderer.info.render.calls;
+    frameTriangles += renderer.info.render.triangles;
   }
   renderer.setScissorTest(false);
   renderer.setViewport(0, 0, canvas.width, canvas.height);
 }
 
+export function renderViewports(renderer, scene, views) {
+  boundRenderer = renderer;
+  renderSplitScreen(scene, views);
+}
+
 export function readRenderStats(renderer) {
   return {
-    drawCalls: renderer.info.render.calls,
-    triangles: renderer.info.render.triangles,
+    drawCalls: frameDrawCalls,
+    triangles: frameTriangles,
     width: RENDER_CONFIG.width,
     height: RENDER_CONFIG.height,
   };

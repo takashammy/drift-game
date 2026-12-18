@@ -4,7 +4,8 @@ export const RENDER_CONFIG = {
   pixelRatio: 1,
   splitHeight: 540,
   shadowMapSize: 1024,
-  shadowFrustum: 28,
+  shadowFrustum: 24,
+  shadowFrustumSplit: 36,
   maxDeltaSec: 0.05,
   physicsHz: 120,
 };
