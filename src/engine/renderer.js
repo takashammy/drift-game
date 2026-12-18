@@ -150,7 +150,7 @@ export function createDefaultViews(camera1, camera2 = null) {
 let frameDrawCalls = 0;
 let frameTriangles = 0;
 
-export function renderSplitScreen(scene, views) {
+export function renderSplitScreen(scene, views, beforeView) {
   const renderer = boundRenderer;
   const canvas = renderer.domElement;
   frameDrawCalls = 0;
@@ -158,7 +158,9 @@ export function renderSplitScreen(scene, views) {
   renderer.setScissorTest(true);
   renderer.setClearColor(scene.background || 0x000000, 1);
   renderer.clear();
-  for (const view of views) {
+  for (let i = 0; i < views.length; i++) {
+    const view = views[i];
+    beforeView?.(view, i);
     renderer.setViewport(view.x, view.y, view.w, view.h);
     renderer.setScissor(view.x, view.y, view.w, view.h);
     if (view.camera.isPerspectiveCamera) {

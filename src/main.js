@@ -21,6 +21,14 @@ import {
 } from './engine/physics.js';
 import { listCarIds, loadCar } from './cars/carFactory.js';
 import { createProvingGround } from './tracks/provingGround.js';
+import {
+  battleSpawns,
+  createBattleState,
+  setRigOpacity,
+  startBattle,
+  stopBattle,
+  updateBattle,
+} from './modes/battleModes.js';
 
 const shell = document.getElementById('viewport-shell');
 const renderer = createRenderer(shell);
@@ -35,6 +43,7 @@ const carIds = listCarIds();
 let splitScreen = false;
 let night = false;
 let spawnName = 'skidpad';
+const battle = createBattleState();
 const players = [createPlayer(1, 'impreza555'), createPlayer(2, 'evoVI')];
 
 const rtcHost = createRtcHost({
@@ -109,6 +118,14 @@ function loop() {
     }
     accumulator -= step;
   }
+  if (splitScreen && battle.active) {
+    updateBattle(battle, players, dt);
+    if (battle.contactImpulse > 1.2) {
+      const intensity = Math.min(1, battle.contactImpulse / 12);
+      rtcHost.sendHaptic(1, 'wall_hit', intensity);
+      rtcHost.sendHaptic(2, 'wall_hit', intensity);
+    }
+  }
 
   for (const player of live) {
     syncCar(player, dt);
@@ -122,8 +139,9 @@ function loop() {
   const views = splitScreen
     ? createDefaultViews(players[0].cameraController.camera, players[1].cameraController.camera)
     : createDefaultViews(players[0].cameraController.camera);
-  renderSplitScreen(scene, views);
+  renderSplitScreen(scene, views, (_view, index) => applyGhostView(index));
   layoutSplitHud();
+  renderBattleUi();
   updateHud(rawDt);
   requestAnimationFrame(loop);
 }
@@ -223,6 +241,7 @@ function resetPlayers(name) {
 
 function setSplitScreen(on) {
   splitScreen = on;
+  if (!on) stopBattle(battle);
   players[1].carRig.root.visible = on;
   if (on) {
     resetVehicle(players[1].vehicle, spawnFor(2, track.spawns[spawnName]));
@@ -237,7 +256,60 @@ function setSplitScreen(on) {
   document.getElementById('hud-p2').style.display = on ? 'block' : 'none';
   document.getElementById('split-divider').style.display = on ? 'block' : 'none';
   document.body.classList.toggle('split-mode', on);
+  if (!on) {
+    setRigOpacity(players[0].carRig, 1);
+    setRigOpacity(players[1].carRig, 1);
+  }
   layoutSplitHud();
+  renderBattleUi();
+}
+
+function beginMode(modeId) {
+  if (!splitScreen) setSplitScreen(true);
+  startBattle(battle, modeId, battle.leadSlot);
+  spawnName = modeId === 'touge_battle' ? 'touge' : 'skidpad';
+  placeBattleCars();
+  renderBattleUi();
+}
+
+function placeBattleCars() {
+  const base = track.spawns[spawnName];
+  const spots = battle.modeId === 'touge_battle'
+    ? battleSpawns(battle.leadSlot, base)
+    : {
+      1: { x: base.x, z: base.z, yaw: base.yaw },
+      2: { x: base.x + 4.6, z: base.z - 1.5, yaw: base.yaw },
+    };
+  for (const player of players) {
+    resetVehicle(player.vehicle, spots[player.slot]);
+    player.telemetry = stepPhysics(player.vehicle, player.input, track, 0);
+  }
+}
+
+function applyGhostView(viewIndex) {
+  const ghost = splitScreen && battle.active && battle.modeId === 'ghost_rally';
+  setRigOpacity(players[0].carRig, ghost && viewIndex === 1 ? 0.45 : 1);
+  setRigOpacity(players[1].carRig, ghost && viewIndex === 0 ? 0.45 : 1);
+}
+
+function renderBattleUi() {
+  const tug = document.getElementById('tug-bar');
+  const showTug = splitScreen && battle.active && battle.modeId === 'touge_battle';
+  tug.style.display = showTug ? 'block' : 'none';
+  document.querySelectorAll('#mode-menu button').forEach((button) => {
+    button.classList.toggle('active', battle.active && button.dataset.mode === battle.modeId);
+  });
+  if (!showTug) return;
+  const rect = renderer.domElement.getBoundingClientRect();
+  tug.style.left = `${rect.left + rect.width / 2}px`;
+  tug.style.top = `${rect.top + rect.height / 2}px`;
+  const fill = document.getElementById('tug-fill');
+  const amount = Math.abs(battle.tugProgress) * 50;
+  fill.style.width = `${amount}%`;
+  fill.style.left = battle.tugProgress >= 0 ? '50%' : `${50 - amount}%`;
+  fill.style.background = battle.tugProgress >= 0 ? '#f5c542' : '#60a5fa';
+  const gap = `${battle.gapMeters >= 0 ? '+' : ''}${battle.gapMeters.toFixed(1)}m`;
+  document.getElementById('tug-label').textContent = battle.winnerSlot ? battle.statusText : gap;
 }
 
 function fillCarSelect(slot, carId) {
@@ -342,6 +414,14 @@ function bindUi() {
   document.getElementById('p2-car').addEventListener('change', (event) => swapCar(players[1], event.target.value));
   document.getElementById('p1-livery').addEventListener('click', () => toggleLivery(players[0], 'p1-livery'));
   document.getElementById('p2-livery').addEventListener('click', () => toggleLivery(players[1], 'p2-livery'));
+  document.querySelectorAll('#mode-menu button').forEach((button) => {
+    button.addEventListener('click', () => beginMode(button.dataset.mode));
+  });
+  document.getElementById('swap-lead').addEventListener('click', () => {
+    battle.leadSlot = battle.leadSlot === 1 ? 2 : 1;
+    beginMode('touge_battle');
+  });
+  document.getElementById('rematch').addEventListener('click', () => beginMode(battle.modeId || 'touge_battle'));
   const panel = document.getElementById('tuning-panel');
   document.getElementById('tuning-toggle').addEventListener('click', () => {
     panel.classList.toggle('collapsed');

@@ -144,6 +144,69 @@
     .split-hud .gutter-hook.active { display: block; }
     body.split-mode #tuning-panel { left: 18px; right: auto; }
     body.split-mode #debug-hud { left: 18px; right: auto; top: 148px; }
+    #mode-menu {
+      position: fixed;
+      left: 18px;
+      top: 132px;
+      z-index: 6;
+      display: none;
+      gap: 6px;
+      pointer-events: auto;
+    }
+    body.split-mode #mode-menu { display: flex; }
+    body.split-mode #debug-hud { top: 176px; }
+    #mode-menu button, #battle-actions button {
+      border: 0;
+      border-radius: 6px;
+      padding: 6px 8px;
+      background: #243044;
+      color: #f4f7fb;
+      cursor: pointer;
+      font-weight: 700;
+    }
+    #mode-menu button.active { background: #f5c542; color: #111; }
+    #tug-bar {
+      position: fixed;
+      z-index: 5;
+      display: none;
+      width: min(420px, 46vw);
+      height: 18px;
+      transform: translate(-50%, -50%);
+      border-radius: 999px;
+      background: rgba(8, 12, 20, 0.82);
+      border: 1px solid rgba(255,255,255,0.2);
+      overflow: hidden;
+      pointer-events: none;
+    }
+    #tug-fill {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 0;
+      background: #f5c542;
+    }
+    #tug-label {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+    }
+    #battle-actions {
+      position: fixed;
+      left: 50%;
+      top: 46px;
+      z-index: 6;
+      display: none;
+      gap: 6px;
+      transform: translateX(-50%);
+      pointer-events: auto;
+    }
+    body.split-mode #battle-actions { display: flex; }
     #pair-modal {
       position: fixed;
       inset: 0;
@@ -249,6 +312,16 @@
     </div>
   </div>
   <div id="split-divider"></div>
+  <div id="mode-menu">
+    <button id="mode-touge" type="button" data-mode="touge_battle">Touge Battle</button>
+    <button id="mode-h2h" type="button" data-mode="head_to_head">Head-to-Head</button>
+    <button id="mode-ghost" type="button" data-mode="ghost_rally">Ghost Rally</button>
+  </div>
+  <div id="tug-bar"><div id="tug-fill"></div><div id="tug-label">+9.0m</div></div>
+  <div id="battle-actions">
+    <button id="swap-lead" type="button">Swap Lead / Chase</button>
+    <button id="rematch" type="button">Rematch</button>
+  </div>
   <div class="split-hud" id="hud-p1">
     <div class="hud-speed"><span id="p1-speed">0</span> <small>km/h</small></div>
     <div class="hud-row"><span>Gear <b id="p1-gear">1</b></span><span>RPM <b id="p1-rpm">900</b></span></div>

@@ -20,9 +20,34 @@ export function loadCar(carId) {
     originalSetTireSetup(type);
     optimizeWheels(rig);
     rebuildWheelInstances(rig);
+    ownVertexMaterials(rig);
   };
-  rig.optimizeStaticChassis = () => optimizeCarRig(rig);
+  rig.optimizeStaticChassis = () => {
+    optimizeCarRig(rig);
+    ownVertexMaterials(rig);
+  };
   return rig;
+}
+
+function ownVertexMaterials(rig) {
+  const clones = new Map();
+  rig.root.traverse((obj) => {
+    if (!obj.isMesh && !obj.isInstancedMesh) return;
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    const next = mats.map((mat) => {
+      if (!mat || (mat.name !== 'vertexPbr' && mat.name !== 'vertexPbrMap')) return mat;
+      if (mat.userData.ownerRig === rig) return mat;
+      if (!clones.has(mat.uuid)) {
+        const clone = mat.clone();
+        clone.onBeforeCompile = mat.onBeforeCompile;
+        clone.customProgramCacheKey = () => mat.customProgramCacheKey();
+        clone.userData.ownerRig = rig;
+        clones.set(mat.uuid, clone);
+      }
+      return clones.get(mat.uuid);
+    });
+    obj.material = Array.isArray(obj.material) ? next : next[0];
+  });
 }
 
 export function listCarIds() {
