@@ -2,7 +2,10 @@ import { INPUT_LIMITS } from '../config/constants.js';
 
 const keys = new Set();
 const tapped = new Set();
-let external = null;
+const slots = {
+  1: { packet: null, seen: 0, linked: false },
+  2: { packet: null, seen: 0, linked: false },
+};
 
 window.addEventListener('keydown', (event) => {
   if (!event.repeat) tapped.add(event.code);
@@ -13,20 +16,35 @@ window.addEventListener('keydown', (event) => {
 });
 window.addEventListener('keyup', (event) => keys.delete(event.code));
 
-export function setExternalInput(packet) {
-  external = packet;
+export function setExternalInput(slot, packet) {
+  const state = slots[slot];
+  if (!state) return;
+  if (!packet) {
+    state.packet = null;
+    state.linked = false;
+    state.seen = 0;
+    return;
+  }
+  state.linked = true;
+  state.packet = packet;
+  state.seen = performance.now();
 }
 
-export function readInput() {
-  if (external) {
+export function readInput(slot = 1) {
+  const state = slots[slot];
+  if (state?.linked) {
+    const stale = !state.packet || state.packet.stale || performance.now() - state.seen > 500;
+    if (stale) return { steer: 0, throttle: 0, brake: 0, handbrake: 0, source: 'PHONE_RTC' };
     return {
-      steer: clamp(external.steer, -1, 1),
-      throttle: clamp(external.throttle, 0, 1),
-      brake: clamp(external.brake, 0, 1),
-      handbrake: clamp(external.handbrake, 0, 1),
+      steer: clamp(state.packet.steer, -1, 1),
+      throttle: clamp(state.packet.throttle, 0, 1),
+      brake: clamp(state.packet.brake, 0, 1),
+      handbrake: clamp(state.packet.handbrake, 0, 1),
       source: 'PHONE_RTC',
     };
   }
+
+  if (slot !== 1) return { steer: 0, throttle: 0, brake: 0, handbrake: 0, source: 'NONE' };
 
   const pad = readGamepad();
   if (pad) return pad;

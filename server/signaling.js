@@ -78,8 +78,9 @@ wss.on('connection', (ws) => {
       ws.roomCode = room.host.roomCode;
       ws.role = 'phone';
       ws.slot = slot;
+      ws.device = msg.device === 'ios' ? 'ios' : 'android';
       room.peers.set(slot, ws);
-      const joined = { type: 'peer_joined', peerId: ws.peerId, slot };
+      const joined = { type: 'peer_joined', peerId: ws.peerId, slot, hostPeerId: room.host.peerId, device: ws.device };
       send(room.host, joined);
       send(ws, joined);
       return;

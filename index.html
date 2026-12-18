@@ -60,6 +60,43 @@
       display: none;
     }
     #debug-hud.visible { display: block; }
+    #connect-phone {
+      position: fixed;
+      left: 18px;
+      top: 18px;
+      z-index: 6;
+      pointer-events: auto;
+      border: 0;
+      border-radius: 8px;
+      padding: 8px 12px;
+      background: #f5c542;
+      color: #111;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    #pair-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 8;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(4, 8, 14, 0.62);
+    }
+    #pair-modal.open { display: flex; }
+    #pair-card {
+      width: min(420px, calc(100vw - 32px));
+      padding: 18px;
+      border-radius: 14px;
+      background: #101826;
+      border: 1px solid rgba(255,255,255,0.12);
+      color: #f4f7fb;
+    }
+    #pair-card h2 { margin: 0 0 8px; font-size: 18px; }
+    #pair-code { font-size: 32px; letter-spacing: 0.18em; font-weight: 800; }
+    #pair-url { color: #9aa8bb; font-size: 12px; word-break: break-all; }
+    #pair-slots { margin-top: 10px; font-size: 13px; }
+    #pair-close { margin-top: 12px; pointer-events: auto; }
     #tuning-panel {
       right: 18px;
       bottom: 18px;
@@ -125,6 +162,18 @@
 </head>
 <body>
   <div id="viewport-shell"></div>
+
+  <button id="connect-phone" type="button">Connect Phone</button>
+  <div id="pair-modal">
+    <div id="pair-card">
+      <h2>Connect Phone</h2>
+      <canvas id="pair-qr" width="220" height="220"></canvas>
+      <div id="pair-code">----</div>
+      <div id="pair-url">Starting pairing…</div>
+      <div id="pair-slots">P1 Wheel: waiting<br>P2 Wheel (Ready for Phase 4): waiting</div>
+      <button id="pair-close" type="button">Close</button>
+    </div>
+  </div>
 
   <div id="help-bar">WASD / Arrows drive · Space handbrake · Tab car · N night · H debug · C camera</div>
 

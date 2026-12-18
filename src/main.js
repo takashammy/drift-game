@@ -10,7 +10,8 @@ import {
   renderViewports,
 } from './engine/renderer.js';
 import { createChaseCamera, cycleCameraMode, updateChaseCamera } from './engine/camera.js';
-import { consumeKey, readInput } from './engine/input.js';
+import { consumeKey, readInput, setExternalInput } from './engine/input.js';
+import { createRtcHost } from './net/rtcHost.js';
 import { createEffects } from './engine/particles.js';
 import {
   createVehicle,
@@ -46,6 +47,15 @@ let tires = 'gravel';
 let lightPod = true;
 let night = false;
 let telemetry = stepPhysics(vehicle, readInput(), track, 0);
+let prevGear = telemetry.gear;
+let prevGutter = false;
+let prevAirborne = false;
+let prevWall = 0;
+
+const rtcHost = createRtcHost({
+  onInput: (slot, packet) => setExternalInput(slot, packet),
+  onStatus: renderPairStatus,
+});
 
 applyCarVisuals();
 
@@ -74,6 +84,8 @@ function loop() {
   updateChaseCamera(chase, telemetry, dt);
   followSunShadow(lights, car.root.position);
   effects.update(telemetry, dt);
+  rtcHost.tick();
+  pushPhoneFeedback();
   renderViewports(renderer, scene, createDefaultViews(chase.camera));
   updateHud(rawDt);
   requestAnimationFrame(loop);
@@ -143,7 +155,50 @@ function applyCarVisuals() {
   car.setNightBeams(night);
 }
 
+function pushPhoneFeedback() {
+  rtcHost.sendTelemetry(1, {
+    t: 'tel',
+    slot: 1,
+    speedKmh: telemetry.speedKmh,
+    rpm: telemetry.rpm,
+    maxRpm: 8200,
+    gear: telemetry.gear,
+    slipDeg: telemetry.slipAngleDeg,
+    surfaceId: telemetry.surfaceId,
+    gutterHooked: telemetry.gutterHooked,
+    isDrifting: telemetry.isDrifting,
+  });
+  if (telemetry.gutterHooked && !prevGutter) rtcHost.sendHaptic(1, 'gutter_enter', 0.85);
+  if (telemetry.wallHitImpulse > 1.2 && prevWall <= 1.2) {
+    rtcHost.sendHaptic(1, 'wall_hit', Math.min(1, telemetry.wallHitImpulse / 12));
+  }
+  if (telemetry.gear !== prevGear) rtcHost.sendHaptic(1, 'gear_shift', 0.55);
+  if (prevAirborne && !telemetry.airborne) rtcHost.sendHaptic(1, 'jump_land', 0.8);
+  prevGutter = telemetry.gutterHooked;
+  prevWall = telemetry.wallHitImpulse;
+  prevGear = telemetry.gear;
+  prevAirborne = telemetry.airborne;
+}
+
+function renderPairStatus(state) {
+  const code = document.getElementById('pair-code');
+  const url = document.getElementById('pair-url');
+  const slots = document.getElementById('pair-slots');
+  if (!code || !slots) return;
+  code.textContent = state.roomCode || '----';
+  url.textContent = state.pairingUrl || 'Starting pairing…';
+  const label = (slot, name) => `${name}: ${state.slots[slot].state}${state.slots[slot].device ? ` · ${state.slots[slot].device}` : ''}`;
+  slots.innerHTML = `${label(1, 'P1 Wheel')}<br>${label(2, 'P2 Wheel (Ready for Phase 4)')}`;
+}
+
 function bindUi() {
+  const modal = document.getElementById('pair-modal');
+  document.getElementById('connect-phone').addEventListener('click', async () => {
+    modal.classList.add('open');
+    if (!rtcHost.status().roomCode) await rtcHost.start();
+    await rtcHost.renderQr(document.getElementById('pair-qr'));
+  });
+  document.getElementById('pair-close').addEventListener('click', () => modal.classList.remove('open'));
   const panel = document.getElementById('tuning-panel');
   document.getElementById('tuning-toggle').addEventListener('click', () => {
     panel.classList.toggle('collapsed');
