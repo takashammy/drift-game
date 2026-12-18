@@ -70,7 +70,7 @@ export function createRtcHost({ onInput, onStatus } = {}) {
   async function acceptPeer(peerId, slot, device) {
     const pc = new RTCPeerConnection(STUN);
     const channel = pc.createDataChannel('input', { ordered: false, maxRetransmits: 0 });
-    const peer = { peerId, slot, pc, channel, device: device || '', lastPacket: 0, lastTel: 0, pendingIce: [] };
+    const peer = { peerId, slot, pc, channel, device: device || '', lastPacket: 0, lastTel: 0, pendingIce: [], pingTs: 0 };
     peers.set(peerId, peer);
     bindChannel(peer, channel);
     pc.onicecandidate = (event) => {
@@ -92,6 +92,18 @@ export function createRtcHost({ onInput, onStatus } = {}) {
     channel.onopen = () => status();
     channel.onclose = () => dropPeer(peer.peerId);
     channel.onmessage = (event) => {
+      if (typeof event.data === 'string') {
+        try {
+          const msg = JSON.parse(event.data);
+          if (msg.t === 'ping') {
+            peer.pingTs = msg.ts;
+            if (peer.channel?.readyState === 'open') {
+              peer.channel.send(JSON.stringify({ t: 'pong', pingEchoTs: msg.ts }));
+            }
+          }
+        } catch { /* ignore malformed phone messages */ }
+        return;
+      }
       if (!(event.data instanceof ArrayBuffer) || event.data.byteLength < 8) return;
       const view = new Int16Array(event.data);
       peer.lastPacket = performance.now();
@@ -125,7 +137,7 @@ export function createRtcHost({ onInput, onStatus } = {}) {
     const now = performance.now();
     if (now - peer.lastTel < TEL_MS) return;
     peer.lastTel = now;
-    peer.channel.send(JSON.stringify(packet));
+    peer.channel.send(JSON.stringify({ ...packet, pingEchoTs: peer.pingTs }));
   }
 
   function sendHaptic(slot, kind, intensity) {
