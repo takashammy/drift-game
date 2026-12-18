@@ -164,8 +164,9 @@ export function createRtcHost({ onInput, onStatus } = {}) {
 
 function resolveSignalUrl() {
   if (import.meta.env.VITE_SIGNAL_URL) return import.meta.env.VITE_SIGNAL_URL;
-  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  return `${proto}://${location.host}/ws-signal`;
+  // Match the page protocol so an HTTPS phone session opens wss://, not ws://.
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${proto}//${location.host}/ws-signal`;
 }
 
 async function buildPairingUrl(roomCode) {
