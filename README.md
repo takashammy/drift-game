@@ -4,7 +4,9 @@
 
 ```bash
 npm install
-npm run dev
+npm run dev:all
 ```
 
 Open the local Vite URL. Drive with WASD or arrows, Space for handbrake, Tab to swap cars, N for night, H for debug.
+
+`npm run signal` starts the WebRTC pairing relay on port 8787. Vite proxies `/ws-signal` and `/api/lan-ip` so phones can use the same origin. For a self-hosted HTTPS deploy, terminate TLS in front of the built app, proxy `/ws-signal` to the relay, and set `VITE_SIGNAL_URL` only when the socket lives on another origin (`wss://` in production). iOS and Android expose the gyroscope only on HTTPS or localhost.

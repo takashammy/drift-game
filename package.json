@@ -5,11 +5,15 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:all": "node server/dev-all.js",
+    "signal": "node server/signaling.js",
     "build": "vite build",
     "preview": "vite preview"
   },
   "dependencies": {
-    "three": "^0.170.0"
+    "qrcode": "^1.5.4",
+    "three": "^0.170.0",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "vite": "^6.0.0"
