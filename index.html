@@ -82,6 +82,68 @@
       color: #f4f7fb;
     }
     #split-toggle.active { background: #f5c542; color: #111; }
+    #slot-menu {
+      position: fixed;
+      left: 18px;
+      top: 58px;
+      z-index: 6;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      pointer-events: auto;
+    }
+    .slot-pick {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      padding: 6px;
+      border-radius: 8px;
+      background: var(--hud-bg);
+      border: 1px solid var(--hud-line);
+      font-size: 12px;
+    }
+    .slot-pick select, .slot-pick button {
+      pointer-events: auto;
+      border: 0;
+      border-radius: 6px;
+      padding: 4px 6px;
+      background: #243044;
+      color: var(--text);
+      cursor: pointer;
+    }
+    #split-divider {
+      position: fixed;
+      height: 2px;
+      background: #f4f7fb;
+      z-index: 4;
+      display: none;
+      pointer-events: none;
+    }
+    .split-hud {
+      position: fixed;
+      z-index: 5;
+      display: none;
+      min-width: 168px;
+      padding: 8px 10px;
+      background: var(--hud-bg);
+      border: 1px solid var(--hud-line);
+      border-radius: 10px;
+      pointer-events: none;
+    }
+    .split-hud .hud-speed { font-size: 26px; }
+    .split-hud .gutter-hook {
+      display: none;
+      margin-top: 6px;
+      color: #111;
+      background: var(--accent);
+      font-weight: 800;
+      text-align: center;
+      padding: 3px 6px;
+      border-radius: 6px;
+    }
+    .split-hud .gutter-hook.active { display: block; }
+    body.split-mode #tuning-panel { left: 18px; right: auto; }
+    body.split-mode #debug-hud { left: 18px; right: auto; top: 148px; }
     #pair-modal {
       position: fixed;
       inset: 0;
@@ -174,6 +236,37 @@
 
   <button id="connect-phone" type="button">Connect Phone</button>
   <button id="split-toggle" type="button">1P</button>
+  <div id="slot-menu">
+    <div class="slot-pick">
+      <span>P1</span>
+      <select id="p1-car"></select>
+      <button id="p1-livery" type="button">Rally</button>
+    </div>
+    <div class="slot-pick" id="p2-pick">
+      <span>P2</span>
+      <select id="p2-car"></select>
+      <button id="p2-livery" type="button">Rally</button>
+    </div>
+  </div>
+  <div id="split-divider"></div>
+  <div class="split-hud" id="hud-p1">
+    <div class="hud-speed"><span id="p1-speed">0</span> <small>km/h</small></div>
+    <div class="hud-row"><span>Gear <b id="p1-gear">1</b></span><span>RPM <b id="p1-rpm">900</b></span></div>
+    <div class="rpm-bar"><span id="p1-rpm-fill"></span></div>
+    <div class="badge" id="p1-surface">tarmac</div>
+    <div class="badge" id="p1-drift">drift 0°</div>
+    <div class="badge" id="p1-source">WASD</div>
+    <div class="gutter-hook" id="p1-gutter">GUTTER HOOK!</div>
+  </div>
+  <div class="split-hud" id="hud-p2">
+    <div class="hud-speed"><span id="p2-speed">0</span> <small>km/h</small></div>
+    <div class="hud-row"><span>Gear <b id="p2-gear">1</b></span><span>RPM <b id="p2-rpm">900</b></span></div>
+    <div class="rpm-bar"><span id="p2-rpm-fill"></span></div>
+    <div class="badge" id="p2-surface">tarmac</div>
+    <div class="badge" id="p2-drift">drift 0°</div>
+    <div class="badge" id="p2-source">ARROWS</div>
+    <div class="gutter-hook" id="p2-gutter">GUTTER HOOK!</div>
+  </div>
   <div id="pair-modal">
     <div id="pair-card">
       <h2>Connect Phone</h2>
@@ -186,7 +279,7 @@
     </div>
   </div>
 
-  <div id="help-bar">WASD / Arrows drive · Space handbrake · Tab car · F2 split · N night · H debug · C camera</div>
+  <div id="help-bar">1P WASD/Arrows · 2P P1 WASD+Space · P2 Arrows+Right Shift · F2 split · N night · H debug</div>
 
   <div id="hud">
     <div class="hud-speed"><span id="hud-speed">0</span> <small>km/h</small></div>

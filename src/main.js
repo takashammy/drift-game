@@ -10,7 +10,7 @@ import {
   renderSplitScreen,
 } from './engine/renderer.js';
 import { createChaseCamera, cycleCameraMode, updateChaseCamera } from './engine/camera.js';
-import { consumeKey, readInput, setExternalInput } from './engine/input.js';
+import { consumeKey, poll, setExternalInput } from './engine/input.js';
 import { createRtcHost } from './net/rtcHost.js';
 import { createEffects } from './engine/particles.js';
 import {
@@ -43,6 +43,8 @@ const rtcHost = createRtcHost({
 });
 
 applyPlayerVisuals(players[0]);
+fillCarSelect(1, players[0].carId);
+fillCarSelect(2, players[1].carId);
 setSplitScreen(false);
 
 const clock = new THREE.Clock();
@@ -97,7 +99,7 @@ function loop() {
   const dt = Math.min(rawDt, RENDER_CONFIG.maxDeltaSec);
   handleHotkeys();
   const live = activePlayers();
-  for (const player of live) player.input = readInput(player.slot);
+  for (const player of live) player.input = poll(player.slot, splitScreen);
 
   accumulator += dt;
   const step = 1 / RENDER_CONFIG.physicsHz;
@@ -121,6 +123,7 @@ function loop() {
     ? createDefaultViews(players[0].cameraController.camera, players[1].cameraController.camera)
     : createDefaultViews(players[0].cameraController.camera);
   renderSplitScreen(scene, views);
+  layoutSplitHud();
   updateHud(rawDt);
   requestAnimationFrame(loop);
 }
@@ -157,6 +160,8 @@ function handleHotkeys() {
     for (const player of activePlayers()) {
       player.livery = player.livery === 'rally' ? 'clean' : 'rally';
       player.carRig.setLivery(player.livery);
+      const button = document.getElementById(player.slot === 1 ? 'p1-livery' : 'p2-livery');
+      if (button) button.textContent = player.livery === 'rally' ? 'Rally' : 'Clean';
     }
   }
   if (consumeKey('KeyT')) {
@@ -195,6 +200,8 @@ function swapCar(player, carId) {
   player.telemetry = stepPhysics(player.vehicle, player.input, track, 0);
   applyPlayerVisuals(player);
   player.carRig.root.visible = player.slot === 1 || splitScreen;
+  const select = document.getElementById(player.slot === 1 ? 'p1-car' : 'p2-car');
+  if (select) select.value = carId;
 }
 
 function applyPlayerVisuals(player) {
@@ -226,6 +233,63 @@ function setSplitScreen(on) {
   button.textContent = on ? '2P Split' : '1P';
   button.classList.toggle('active', on);
   document.getElementById('hud').style.display = on ? 'none' : '';
+  document.getElementById('hud-p1').style.display = on ? 'block' : 'none';
+  document.getElementById('hud-p2').style.display = on ? 'block' : 'none';
+  document.getElementById('split-divider').style.display = on ? 'block' : 'none';
+  document.body.classList.toggle('split-mode', on);
+  layoutSplitHud();
+}
+
+function fillCarSelect(slot, carId) {
+  const select = document.getElementById(slot === 1 ? 'p1-car' : 'p2-car');
+  if (!select) return;
+  if (!select.options.length) {
+    for (const id of carIds) {
+      const option = document.createElement('option');
+      option.value = id;
+      option.textContent = id;
+      select.appendChild(option);
+    }
+  }
+  select.value = carId;
+}
+
+function layoutSplitHud() {
+  if (!splitScreen) return;
+  const rect = renderer.domElement.getBoundingClientRect();
+  const divider = document.getElementById('split-divider');
+  divider.style.left = `${rect.left}px`;
+  divider.style.width = `${rect.width}px`;
+  divider.style.top = `${rect.top + rect.height / 2 - 1}px`;
+  const p1 = document.getElementById('hud-p1');
+  const p2 = document.getElementById('hud-p2');
+  p1.style.top = `${rect.top + 12}px`;
+  p1.style.right = `${window.innerWidth - rect.right + 12}px`;
+  p1.style.left = 'auto';
+  p2.style.bottom = `${window.innerHeight - rect.bottom + 12}px`;
+  p2.style.right = `${window.innerWidth - rect.right + 12}px`;
+  p2.style.left = 'auto';
+  p2.style.top = 'auto';
+}
+
+function sourceBadge(player) {
+  if (player.input.source === 'PHONE_RTC') return `P${player.slot} PHONE`;
+  if (player.input.source === 'GAMEPAD') return `P${player.slot} PAD`;
+  if (player.slot === 2) return 'ARROWS';
+  return splitScreen ? 'WASD' : 'KEYBOARD';
+}
+
+function writeSplitHud(player) {
+  const prefix = player.slot === 1 ? 'p1' : 'p2';
+  const telemetry = player.telemetry;
+  document.getElementById(`${prefix}-speed`).textContent = String(Math.round(telemetry.speedKmh));
+  document.getElementById(`${prefix}-gear`).textContent = String(telemetry.gear);
+  document.getElementById(`${prefix}-rpm`).textContent = String(Math.round(telemetry.rpm));
+  document.getElementById(`${prefix}-rpm-fill`).style.width = `${Math.min(100, (telemetry.rpm / 7500) * 100)}%`;
+  document.getElementById(`${prefix}-surface`).textContent = telemetry.surfaceId;
+  document.getElementById(`${prefix}-drift`).textContent = `drift ${telemetry.slipAngleDeg.toFixed(0)}°`;
+  document.getElementById(`${prefix}-source`).textContent = sourceBadge(player);
+  document.getElementById(`${prefix}-gutter`).classList.toggle('active', telemetry.gutterHooked);
 }
 
 function pushPhoneFeedback(player) {
@@ -274,6 +338,10 @@ function bindUi() {
   });
   document.getElementById('pair-close').addEventListener('click', () => modal.classList.remove('open'));
   document.getElementById('split-toggle').addEventListener('click', () => setSplitScreen(!splitScreen));
+  document.getElementById('p1-car').addEventListener('change', (event) => swapCar(players[0], event.target.value));
+  document.getElementById('p2-car').addEventListener('change', (event) => swapCar(players[1], event.target.value));
+  document.getElementById('p1-livery').addEventListener('click', () => toggleLivery(players[0], 'p1-livery'));
+  document.getElementById('p2-livery').addEventListener('click', () => toggleLivery(players[1], 'p2-livery'));
   const panel = document.getElementById('tuning-panel');
   document.getElementById('tuning-toggle').addEventListener('click', () => {
     panel.classList.toggle('collapsed');
@@ -296,6 +364,12 @@ function bindSlider(id, labelId, key, digits) {
     }
     document.getElementById(labelId).textContent = Number(el.value).toFixed(digits);
   });
+}
+
+function toggleLivery(player, buttonId) {
+  player.livery = player.livery === 'rally' ? 'clean' : 'rally';
+  player.carRig.setLivery(player.livery);
+  document.getElementById(buttonId).textContent = player.livery === 'rally' ? 'Rally' : 'Clean';
 }
 
 function applyPreset(name) {
@@ -342,4 +416,8 @@ function updateHud(dt) {
   document.getElementById('dbg-car').textContent = splitScreen
     ? `${players[0].carId} / ${players[1].carId}`
     : players[0].carId;
+  if (splitScreen) {
+    writeSplitHud(players[0]);
+    writeSplitHud(players[1]);
+  }
 }
