@@ -16,6 +16,7 @@ const proxy = {
 };
 
 export default defineConfig({
+  base: './',
   plugins: useHttps ? [basicSsl()] : [],
   server: {
     host: true,
@@ -30,6 +31,7 @@ export default defineConfig({
     proxy,
   },
   build: {
+    chunkSizeWarningLimit: 1200,
     rollupOptions: {
       input: {
         main: resolve(import.meta.dirname, 'index.html'),

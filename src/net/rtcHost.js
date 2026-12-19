@@ -170,15 +170,20 @@ function resolveSignalUrl() {
 }
 
 async function buildPairingUrl(roomCode) {
+  const local = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  if (!local) {
+    const path = location.pathname.endsWith('.html')
+      ? location.pathname.replace(/[^/]+$/, '')
+      : location.pathname.replace(/\/?$/, '/');
+    return `${location.origin}${path}controller.html?room=${roomCode}`;
+  }
   let host = location.hostname;
-  if (host === 'localhost' || host === '127.0.0.1') {
-    try {
-      const res = await fetch('/api/lan-ip');
-      const data = await res.json();
-      if (data.ip) host = data.ip;
-    } catch {
-      host = location.hostname;
-    }
+  try {
+    const res = await fetch('/api/lan-ip');
+    const data = await res.json();
+    if (data.ip) host = data.ip;
+  } catch {
+    host = location.hostname;
   }
   const port = location.port ? `:${location.port}` : '';
   return `${location.protocol}//${host}${port}/controller.html?room=${roomCode}`;

@@ -112,19 +112,29 @@ export function followSunShadow(lights, target, frustum = RENDER_CONFIG.shadowFr
   setShadowFrustum(sun, frustum);
 }
 
-export function followSplitShadow(lights, positions, split) {
+export function followSplitShadow(lights, positions, split, scale = 1) {
   if (!split || positions.length < 2) {
-    followSunShadow(lights, positions[0], RENDER_CONFIG.shadowFrustum);
-    return RENDER_CONFIG.shadowFrustum;
+    followSunShadow(lights, positions[0], RENDER_CONFIG.shadowFrustum * scale);
+    return RENDER_CONFIG.shadowFrustum * scale;
   }
   const mid = positions[0].clone().add(positions[1]).multiplyScalar(0.5);
   const separation = positions[0].distanceTo(positions[1]);
   const frustum = Math.min(
     RENDER_CONFIG.shadowFrustumSplit,
     Math.max(RENDER_CONFIG.shadowFrustum, RENDER_CONFIG.shadowFrustum + separation * 0.4),
-  );
+  ) * scale;
   followSunShadow(lights, mid, frustum);
   return frustum;
+}
+
+export function applyShadowQuality(renderer, lights, mode) {
+  const size = mode === 'eco' ? 512 : 1024;
+  lights.sun.shadow.mapSize.set(size, size);
+  if (lights.sun.shadow.map) {
+    lights.sun.shadow.map.dispose();
+    lights.sun.shadow.map = null;
+  }
+  renderer.shadowMap.needsUpdate = true;
 }
 
 function setShadowFrustum(sun, frustum) {
