@@ -83,6 +83,22 @@
     }
     #split-toggle.active, #garage-toggle.active { background: #f5c542; color: #111; }
     #garage-toggle { left: 430px; background: #243044; color: #f4f7fb; }
+    #audio-toggle, #pacenote-toggle {
+      position: fixed;
+      top: 18px;
+      z-index: 6;
+      pointer-events: auto;
+      border: 0;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-weight: 800;
+      cursor: pointer;
+      background: #243044;
+      color: #f4f7fb;
+    }
+    #audio-toggle { left: 548px; }
+    #pacenote-toggle { left: 668px; }
+    #audio-volume { position: fixed; top: 26px; left: 860px; z-index: 6; width: 90px; }
     #garage-panel {
       position: fixed;
       z-index: 6;
@@ -398,6 +414,9 @@
   <button id="connect-phone" type="button">Connect Phone</button>
   <button id="split-toggle" type="button">1P</button>
   <button id="garage-toggle" type="button">Garage (G)</button>
+  <button id="audio-toggle" type="button">Audio: ON</button>
+  <button id="pacenote-toggle" type="button">Pacenotes Voice: ON</button>
+  <input id="audio-volume" type="range" min="0" max="1" step="0.05" value="0.7" />
   <select id="track-select">
     <option value="proving">Proving Ground</option>
     <option value="haruna_downhill">Mt. Haruna Downhill (Touge)</option>

@@ -43,6 +43,7 @@ import {
   updateBattle,
 } from './modes/battleModes.js';
 import { createDriftScore, updateDriftScore } from './modes/driftScoring.js';
+import { createAudioEngine } from './engine/audio.js';
 
 const shell = document.getElementById('viewport-shell');
 const renderer = createRenderer(shell);
@@ -73,6 +74,10 @@ const garage = createGarageScene(renderer);
 let garageOpen = false;
 let garageSlot = 1;
 let garageRig = null;
+
+const audio = createAudioEngine();
+window.addEventListener('pointerdown', () => audio.unlock(), { once: false });
+window.addEventListener('keydown', () => audio.unlock(), { once: false });
 
 const rtcHost = createRtcHost({
   onInput: (slot, packet) => setExternalInput(slot, packet),
@@ -270,6 +275,7 @@ function loop() {
   }
   followSplitShadow(lights, live.map((player) => player.carRig.root.position), splitScreen);
   for (const player of live) updatePlayerJuice(player, dt);
+  audio.update(players, splitScreen);
   effects.update(live.map((player) => player.telemetry), dt, night);
   rtcHost.tick();
   for (const player of live) pushPhoneFeedback(player);
@@ -300,6 +306,11 @@ function syncCar(player, dt) {
 }
 
 function handleHotkeys() {
+  if (consumeKey('KeyM')) {
+    audio.setMuted(!audio.isMuted());
+    const button = document.getElementById('audio-toggle');
+    if (button) button.textContent = audio.isMuted() ? 'Audio: OFF' : 'Audio: ON';
+  }
   if (consumeKey('KeyG')) setGarageOpen(!garageOpen);
   if (garageOpen) return;
   if (consumeKey('F2')) setSplitScreen(!splitScreen);
@@ -478,6 +489,7 @@ function updateStageHud(dt) {
     if (progress.sMeters >= next.sMeters - 4 && remain <= 140) {
       note.hidden = false;
       note.textContent = `${next.label} · ${remain}m`;
+      if (remain <= 90) audio.speakPacenote(next.label);
     }
   }
   finish.hidden = !stageFinished;
@@ -627,7 +639,14 @@ function updatePlayerJuice(player, dt) {
   updateDriftScore(player.driftScore, telemetry, dt, distance);
   const lifted = player.prevThrottle > 0.55 && telemetry.throttle < 0.2;
   const downshift = telemetry.gear !== 'R' && player.prevGear !== 'R' && telemetry.gear < player.prevGear;
-  if (telemetry.rpm > 5800 && (lifted || downshift)) effects.popBackfire(telemetry);
+  if (telemetry.rpm > 5800 && (lifted || downshift)) {
+    effects.popBackfire(telemetry);
+    audio.backfire();
+  }
+  if (lifted && player.carId === 'evoVI') audio.blowOff();
+  if (telemetry.gutterHooked && !player.prevGutter) audio.gutterClunk();
+  if (telemetry.gear !== player.prevGear) audio.gearShift();
+  if (telemetry.wallHitImpulse > 1.2 && player.prevWall <= 1.2) audio.guardrail();
   player.prevThrottle = telemetry.throttle;
   if (player.input.brake > 0.5 && telemetry.speedKmh > 55) player.brakeHeat = Math.min(1, player.brakeHeat + dt * 0.8);
   else player.brakeHeat = Math.max(0, player.brakeHeat - dt * 0.45);
@@ -1056,6 +1075,19 @@ function bindUi() {
   document.getElementById('preset-rally').addEventListener('click', () => applyPreset('rally'));
   document.getElementById('preset-touge').addEventListener('click', () => applyPreset('tougeDrift'));
   bindGarageUi();
+  document.getElementById('audio-toggle').addEventListener('click', () => {
+    audio.unlock();
+    audio.setMuted(!audio.isMuted());
+    document.getElementById('audio-toggle').textContent = audio.isMuted() ? 'Audio: OFF' : 'Audio: ON';
+  });
+  document.getElementById('pacenote-toggle').addEventListener('click', () => {
+    audio.setPacenotes(!audio.pacenotesEnabled());
+    document.getElementById('pacenote-toggle').textContent = audio.pacenotesEnabled() ? 'Pacenotes Voice: ON' : 'Pacenotes Voice: OFF';
+  });
+  document.getElementById('audio-volume').addEventListener('input', (event) => {
+    audio.unlock();
+    audio.setVolume(Number(event.target.value));
+  });
 }
 
 function bindSlider(id, labelId, key, digits) {
