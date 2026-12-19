@@ -21,6 +21,9 @@ import {
 } from './engine/physics.js';
 import { listCarIds, loadCar } from './cars/carFactory.js';
 import { createProvingGround } from './tracks/provingGround.js';
+import { loadStage } from './tracks/trackLoader.js';
+import harunaDownhill from './tracks/data/haruna_downhill.json';
+import fafeGravel from './tracks/data/fafe_gravel.json';
 import {
   battleSpawns,
   createBattleState,
@@ -33,8 +36,17 @@ import {
 const shell = document.getElementById('viewport-shell');
 const renderer = createRenderer(shell);
 const { scene, lights } = createSceneBundle(renderer);
-const track = createProvingGround();
+let track = createProvingGround();
 scene.add(track.group);
+let trackId = 'proving';
+let stageClock = 0;
+let stageRunning = false;
+let stageFinished = false;
+const STAGES = {
+  proving: null,
+  haruna_downhill: harunaDownhill,
+  fafe_gravel: fafeGravel,
+};
 
 const effects = createEffects();
 scene.add(effects.group);
@@ -182,6 +194,13 @@ function toggleCarbon(player) {
 
 function spawnFor(slot, base) {
   if (slot === 1) return { ...base };
+  if (track.getProgress) {
+    return {
+      x: base.x - Math.sin(base.yaw) * 8,
+      z: base.z - Math.cos(base.yaw) * 8,
+      yaw: base.yaw,
+    };
+  }
   return { x: base.x + 4.6, z: base.z - 1.5, yaw: base.yaw };
 }
 
@@ -201,7 +220,7 @@ function loop() {
     accumulator -= step;
   }
   if (splitScreen && battle.active) {
-    updateBattle(battle, players, dt);
+    updateBattle(battle, players, dt, track);
     if (battle.contactImpulse > 1.2) {
       const intensity = Math.min(1, battle.contactImpulse / 12);
       rtcHost.sendHaptic(1, 'wall_hit', intensity);
@@ -224,6 +243,7 @@ function loop() {
   renderSplitScreen(scene, views, (_view, index) => applyGhostView(index));
   layoutSplitHud();
   renderBattleUi();
+  updateStageHud(dt);
   updateHud(rawDt);
   requestAnimationFrame(loop);
 }
@@ -329,11 +349,94 @@ function applyPlayerVisuals(player) {
 }
 
 function resetPlayers(name) {
-  spawnName = name;
+  spawnName = track.spawns[name] ? name : 'start';
+  stageClock = 0;
+  stageRunning = false;
+  stageFinished = false;
   for (const player of players) {
-    resetVehicle(player.vehicle, spawnFor(player.slot, track.spawns[name]));
+    resetVehicle(player.vehicle, spawnFor(player.slot, track.spawns[spawnName] || track.spawns.start || track.spawns.skidpad));
+    snapToRoad(player);
     player.telemetry = stepPhysics(player.vehicle, player.input, track, 0);
   }
+}
+
+function snapToRoad(player) {
+  const y = track.sampleHeight(player.vehicle.pos.x, player.vehicle.pos.z);
+  player.vehicle.pos.y = y;
+  player.vehicle.heave = y;
+  player.vehicle.lastHeight = y;
+}
+
+function switchTrack(nextId) {
+  if (!STAGES.hasOwnProperty(nextId) || nextId === trackId) return;
+  scene.remove(track.group);
+  track.dispose?.();
+  trackId = nextId;
+  track = nextId === 'proving' ? createProvingGround() : loadStage(STAGES[nextId]);
+  scene.add(track.group);
+  spawnName = track.spawns.start ? 'start' : 'skidpad';
+  const wantNight = !!track.stage?.defaultNight;
+  if (wantNight !== night) {
+    night = wantNight;
+    applyLightingMode(scene, renderer, lights, night);
+  }
+  for (const player of players) {
+    if (night && player.carRig.setHeadlightMode) {
+      player.headlightMode = 'up';
+      player.carRig.setHeadlightMode('up');
+    }
+    player.carRig.setNightBeams(night);
+    resetVehicle(player.vehicle, spawnFor(player.slot, track.spawns[spawnName] || track.spawns.skidpad));
+    player.vehicle.pos.y = track.sampleHeight(player.vehicle.pos.x, player.vehicle.pos.z);
+    player.vehicle.heave = player.vehicle.pos.y;
+    player.telemetry = stepPhysics(player.vehicle, player.input, track, 0);
+  }
+  stageClock = 0;
+  stageRunning = false;
+  stageFinished = false;
+  const select = document.getElementById('track-select');
+  if (select) select.value = trackId;
+  refreshPopupControls();
+}
+
+function updateStageHud(dt) {
+  const pill = document.getElementById('stage-pill');
+  const note = document.getElementById('pacenote');
+  const finish = document.getElementById('finish-banner');
+  if (!pill || !note || !finish) return;
+  const pointToPoint = !!track.getProgress && track.stage && !track.stage.loop;
+  pill.hidden = !pointToPoint;
+  note.hidden = true;
+  if (!pointToPoint) {
+    finish.hidden = true;
+    return;
+  }
+  const progress = track.getProgress(players[0].vehicle.pos);
+  if (!stageFinished && players[0].telemetry.speedKmh > 8) stageRunning = true;
+  if (stageRunning && !stageFinished) stageClock += dt;
+  if (!stageFinished && progress.sMeters >= track.finishLineS) {
+    stageFinished = true;
+    stageRunning = false;
+  }
+  const pct = Math.round(progress.progress01 * 100);
+  document.getElementById('stage-progress').textContent = `${pct}% · ${(progress.sMeters / 1000).toFixed(2)} km`;
+  document.getElementById('stage-timer').textContent = formatStageTime(stageClock);
+  const next = progress.nextCorner;
+  if (next && !stageFinished) {
+    const remain = Math.max(0, Math.round((next.turnInS ?? next.sMeters) - progress.sMeters));
+    if (progress.sMeters >= next.sMeters - 4 && remain <= 140) {
+      note.hidden = false;
+      note.textContent = `${next.label} · ${remain}m`;
+    }
+  }
+  finish.hidden = !stageFinished;
+  if (stageFinished) finish.textContent = `Finish ${formatStageTime(stageClock)}`;
+}
+
+function formatStageTime(sec) {
+  const m = Math.floor(sec / 60);
+  const s = sec - m * 60;
+  return `${m}:${s.toFixed(2).padStart(5, '0')}`;
 }
 
 function setSplitScreen(on) {
@@ -341,7 +444,8 @@ function setSplitScreen(on) {
   if (!on) stopBattle(battle);
   players[1].carRig.root.visible = on;
   if (on) {
-    resetVehicle(players[1].vehicle, spawnFor(2, track.spawns[spawnName]));
+    resetVehicle(players[1].vehicle, spawnFor(2, track.spawns[spawnName] || track.spawns.start || track.spawns.skidpad));
+    snapToRoad(players[1]);
     players[1].telemetry = stepPhysics(players[1].vehicle, players[1].input, track, 0);
     applyPlayerVisuals(players[1]);
   }
@@ -380,6 +484,7 @@ function placeBattleCars() {
     };
   for (const player of players) {
     resetVehicle(player.vehicle, spots[player.slot]);
+    snapToRoad(player);
     player.telemetry = stepPhysics(player.vehicle, player.input, track, 0);
   }
 }
@@ -508,6 +613,7 @@ function bindUi() {
   });
   document.getElementById('pair-close').addEventListener('click', () => modal.classList.remove('open'));
   document.getElementById('split-toggle').addEventListener('click', () => setSplitScreen(!splitScreen));
+  document.getElementById('track-select').addEventListener('change', (event) => switchTrack(event.target.value));
   document.getElementById('p1-car').addEventListener('change', (event) => swapCar(players[0], event.target.value));
   document.getElementById('p2-car').addEventListener('change', (event) => swapCar(players[1], event.target.value));
   document.getElementById('p1-livery').addEventListener('click', () => toggleLivery(players[0], 'p1-livery'));

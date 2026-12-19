@@ -48,7 +48,7 @@ export function stopBattle(state) {
   return state;
 }
 
-export function updateBattle(state, players, dt) {
+export function updateBattle(state, players, dt, track) {
   state.contactImpulse = 0;
   if (!state.active || state.winnerSlot) return state;
 
@@ -67,7 +67,9 @@ export function updateBattle(state, players, dt) {
 
   const lead = players[state.leadSlot - 1].vehicle;
   const chase = players[state.leadSlot === 1 ? 1 : 0].vehicle;
-  const gap = signedGap(lead, chase);
+  const gap = track?.getProgress && track.stage && !track.stage.loop
+    ? track.getProgress(lead.pos).sMeters - track.getProgress(chase.pos).sMeters
+    : signedGap(lead, chase);
   state.gapMeters = gap;
   state.tugProgress = clamp(gap / WIN_GAP_M, -1, 1);
   state.timeRemainingSec = Math.max(0, state.timeRemainingSec - dt);

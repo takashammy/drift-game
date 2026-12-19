@@ -1,0 +1,1027 @@
+{
+  "id": "fafe_gravel",
+  "name": "Fafe Gravel",
+  "discipline": "rally",
+  "biome": "portugal_gravel",
+  "defaultNight": false,
+  "roadWidth": 8.6,
+  "loop": false,
+  "points": [
+    {
+      "x": 0,
+      "y": 16,
+      "z": 15,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 0
+    },
+    {
+      "x": 0.25,
+      "y": 16.22,
+      "z": 30,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 0.4169197996921991
+    },
+    {
+      "x": 0.99,
+      "y": 16.44,
+      "z": 44.98,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 0.8155209061191403
+    },
+    {
+      "x": 2.44,
+      "y": 16.65,
+      "z": 59.91,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.178289515884539
+    },
+    {
+      "x": 4.79,
+      "y": 16.85,
+      "z": 74.72,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.4892862399417186
+    },
+    {
+      "x": 8.19,
+      "y": 17.05,
+      "z": 89.33,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.734846451188034
+    },
+    {
+      "x": 12.72,
+      "y": 17.24,
+      "z": 103.63,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.9041806831810315
+    },
+    {
+      "x": 18.44,
+      "y": 17.41,
+      "z": 117.5,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.9898486995551619
+    },
+    {
+      "x": 25.32,
+      "y": 17.57,
+      "z": 130.83,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.988086404396152
+    },
+    {
+      "x": 33.3,
+      "y": 17.72,
+      "z": 143.53,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.898971229729261
+    },
+    {
+      "x": 42.26,
+      "y": 17.85,
+      "z": 155.56,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.7264187332977474
+    },
+    {
+      "x": 52.07,
+      "y": 17.96,
+      "z": 166.91,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.4780105561189416
+    },
+    {
+      "x": 62.58,
+      "y": 18.05,
+      "z": 177.61,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.1646612990481637
+    },
+    {
+      "x": 73.63,
+      "y": 18.12,
+      "z": 187.76,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 0.800138955184839
+    },
+    {
+      "x": 85.06,
+      "y": 18.17,
+      "z": 197.47,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 0.40045996944354106
+    },
+    {
+      "x": 96.73,
+      "y": 18.19,
+      "z": 206.89,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -0.016814494734297237
+    },
+    {
+      "x": 108.52,
+      "y": 18.2,
+      "z": 216.16,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -0.43335016077475924
+    },
+    {
+      "x": 120.3,
+      "y": 18.18,
+      "z": 225.45,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -0.8308452135424917
+    },
+    {
+      "x": 131.95,
+      "y": 18.14,
+      "z": 234.9,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.1918344476155278
+    },
+    {
+      "x": 143.38,
+      "y": 18.09,
+      "z": 244.62,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.5004566564598374
+    },
+    {
+      "x": 154.5,
+      "y": 18.01,
+      "z": 254.69,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.7431515448271764
+    },
+    {
+      "x": 165.23,
+      "y": 17.91,
+      "z": 265.16,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.9092555433204328
+    },
+    {
+      "x": 175.55,
+      "y": 17.79,
+      "z": 276.05,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.9914703461244907
+    },
+    {
+      "x": 185.42,
+      "y": 17.65,
+      "z": 287.34,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.9861835852118708
+    },
+    {
+      "x": 194.88,
+      "y": 17.5,
+      "z": 298.99,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.8936275511852179
+    },
+    {
+      "x": 203.97,
+      "y": 17.33,
+      "z": 310.91,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.717868986853184
+    },
+    {
+      "x": 212.8,
+      "y": 17.15,
+      "z": 323.04,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.466630401991313
+    },
+    {
+      "x": 221.48,
+      "y": 16.95,
+      "z": 335.27,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.1509507603904343
+    },
+    {
+      "x": 230.17,
+      "y": 16.75,
+      "z": 347.5,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -0.7847004479829077
+    },
+    {
+      "x": 239.02,
+      "y": 16.54,
+      "z": 359.61,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -0.38397183345991004
+    },
+    {
+      "x": 248.2,
+      "y": 16.33,
+      "z": 371.48,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 0.033627800968699426
+    },
+    {
+      "x": 257.85,
+      "y": 16.11,
+      "z": 382.96,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 0.4497498913430674
+    },
+    {
+      "x": 268.09,
+      "y": 15.89,
+      "z": 393.92,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 0.8461107942859937
+    },
+    {
+      "x": 279.02,
+      "y": 15.67,
+      "z": 404.19,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.2052951368439446
+    },
+    {
+      "x": 290.68,
+      "y": 15.46,
+      "z": 413.63,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.5115210161141075
+    },
+    {
+      "x": 303.05,
+      "y": 15.25,
+      "z": 422.11,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.7513334271857646
+    },
+    {
+      "x": 316.1,
+      "y": 15.05,
+      "z": 429.51,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.914195451440834
+    },
+    {
+      "x": 329.73,
+      "y": 14.85,
+      "z": 435.77,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.992951229481201
+    },
+    {
+      "x": 343.84,
+      "y": 14.67,
+      "z": 440.88,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.9841403764993961
+    },
+    {
+      "x": 358.3,
+      "y": 14.5,
+      "z": 444.86,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.8881500252564394
+    },
+    {
+      "x": 373,
+      "y": 14.35,
+      "z": 447.83,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.709197816176561
+    },
+    {
+      "x": 387.85,
+      "y": 14.21,
+      "z": 449.93,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.4551465819429195
+    },
+    {
+      "x": 402.79,
+      "y": 14.09,
+      "z": 451.34,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.1371588690141392
+    },
+    {
+      "x": 417.76,
+      "y": 13.99,
+      "z": 452.3,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 0.7692064757542365
+    },
+    {
+      "x": 432.74,
+      "y": 13.91,
+      "z": 453.03,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 0.367456557173166
+    },
+    {
+      "x": 447.72,
+      "y": 13.86,
+      "z": 453.79,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -0.05043873028731744
+    },
+    {
+      "x": 462.68,
+      "y": 13.82,
+      "z": 454.84,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -0.4661178322140288
+    },
+    {
+      "x": 477.6,
+      "y": 13.8,
+      "z": 456.4,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -0.8613165693317265
+    },
+    {
+      "x": 492.42,
+      "y": 13.81,
+      "z": 458.69,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.2186706321271217
+    },
+    {
+      "x": 507.08,
+      "y": 13.83,
+      "z": 461.89,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.5224785368417604
+    },
+    {
+      "x": 521.46,
+      "y": 13.88,
+      "z": 466.14,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.75939151994334
+    },
+    {
+      "x": 535.47,
+      "y": 13.95,
+      "z": 471.52,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.9190000583744269
+    },
+    {
+      "x": 548.97,
+      "y": 14.04,
+      "z": 478.06,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.99429124495193
+    },
+    {
+      "x": 561.86,
+      "y": 14.15,
+      "z": 485.73,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.981956922678966
+    },
+    {
+      "x": 574.06,
+      "y": 14.28,
+      "z": 494.44,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.8825390391112036
+    },
+    {
+      "x": 585.54,
+      "y": 14.43,
+      "z": 504.1,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.7004058341727344
+    },
+    {
+      "x": 596.3,
+      "y": 14.59,
+      "z": 514.55,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.44355990768527
+    },
+    {
+      "x": 606.4,
+      "y": 14.76,
+      "z": 525.65,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.1232865997723314
+    },
+    {
+      "x": 615.92,
+      "y": 14.95,
+      "z": 537.24,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -0.7536581336601499
+    },
+    {
+      "x": 625,
+      "y": 15.15,
+      "z": 549.17,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -0.35091530793353354
+    },
+    {
+      "x": 633.8,
+      "y": 15.35,
+      "z": 561.32,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 0.06724609444227339
+    },
+    {
+      "x": 642.47,
+      "y": 15.56,
+      "z": 573.56,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 0.4824528264515363
+    },
+    {
+      "x": 651.18,
+      "y": 15.78,
+      "z": 585.78,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 0.8764614638890236
+    },
+    {
+      "x": 660.06,
+      "y": 16,
+      "z": 597.87,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.231959988044156
+    },
+    {
+      "x": 669.24,
+      "y": 16.22,
+      "z": 609.73,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.5333284441317325
+    },
+    {
+      "x": 678.79,
+      "y": 16.44,
+      "z": 621.3,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.7673252535292703
+    },
+    {
+      "x": 688.77,
+      "y": 16.65,
+      "z": 632.5,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.9236690245169048
+    },
+    {
+      "x": 699.19,
+      "y": 16.85,
+      "z": 643.29,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.9954902978202873
+    },
+    {
+      "x": 710.02,
+      "y": 17.05,
+      "z": 653.66,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.979633378083772
+    },
+    {
+      "x": 721.22,
+      "y": 17.24,
+      "z": 663.64,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.8767949893511668
+    },
+    {
+      "x": 732.71,
+      "y": 17.41,
+      "z": 673.28,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.6914936622858685
+    },
+    {
+      "x": 744.4,
+      "y": 17.57,
+      "z": 682.68,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.4318711981999264
+    },
+    {
+      "x": 756.19,
+      "y": 17.72,
+      "z": 691.95,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.1093349331994062
+    },
+    {
+      "x": 767.96,
+      "y": 17.85,
+      "z": 701.25,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 0.7380565207050052
+    },
+    {
+      "x": 779.59,
+      "y": 17.96,
+      "z": 710.72,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 0.3343492549270739
+    },
+    {
+      "x": 790.95,
+      "y": 18.05,
+      "z": 720.53,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -0.08404870543768159
+    },
+    {
+      "x": 801.88,
+      "y": 18.12,
+      "z": 730.8,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -0.49875371944826286
+    },
+    {
+      "x": 812.23,
+      "y": 18.17,
+      "z": 741.65,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -0.8915444074704301
+    },
+    {
+      "x": 821.85,
+      "y": 18.19,
+      "z": 753.16,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.2451622652627472
+    },
+    {
+      "x": 830.59,
+      "y": 18.2,
+      "z": 765.35,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.5440699710794037
+    },
+    {
+      "x": 838.31,
+      "y": 18.18,
+      "z": 778.21,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.7751340671630091
+    },
+    {
+      "x": 844.92,
+      "y": 18.14,
+      "z": 791.68,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.9282020198514644
+    },
+    {
+      "x": 850.35,
+      "y": 18.09,
+      "z": 805.66,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.9965483033335496
+    },
+    {
+      "x": 854.61,
+      "y": 18.01,
+      "z": 820.04,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.9771699069490503
+    },
+    {
+      "x": 857.74,
+      "y": 17.91,
+      "z": 834.71,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.870918281983327
+    },
+    {
+      "x": 859.86,
+      "y": 17.79,
+      "z": 849.56,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.6824619304555235
+    },
+    {
+      "x": 861.12,
+      "y": 17.65,
+      "z": 864.51,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.4200812796806137
+    },
+    {
+      "x": 861.72,
+      "y": 17.5,
+      "z": 879.5,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.0953048554418152
+    },
+    {
+      "x": 861.89,
+      "y": 17.33,
+      "z": 894.5,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -0.7224027396585049
+    },
+    {
+      "x": 861.87,
+      "y": 17.15,
+      "z": 909.5,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -0.31775956909306813
+    },
+    {
+      "x": 861.9,
+      "y": 16.95,
+      "z": 924.5,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 0.10084537561362245
+    },
+    {
+      "x": 862.25,
+      "y": 16.75,
+      "z": 939.49,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 0.515019359007251
+    },
+    {
+      "x": 863.14,
+      "y": 16.54,
+      "z": 954.47,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 0.9065643339673899
+    },
+    {
+      "x": 864.8,
+      "y": 16.33,
+      "z": 969.37,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.258276530605572
+    },
+    {
+      "x": 867.39,
+      "y": 16.11,
+      "z": 984.15,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.5547023584408068
+    },
+    {
+      "x": 871.05,
+      "y": 15.89,
+      "z": 998.69,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.7828174088937332
+    },
+    {
+      "x": 875.87,
+      "y": 15.67,
+      "z": 1012.9,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.93259872397214
+    },
+    {
+      "x": 881.87,
+      "y": 15.46,
+      "z": 1026.65,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.9974651867086535
+    },
+    {
+      "x": 889.02,
+      "y": 15.25,
+      "z": 1039.83,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.9745666834004725
+    },
+    {
+      "x": 897.24,
+      "y": 15.05,
+      "z": 1052.38,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.8649093323913295
+    },
+    {
+      "x": 906.42,
+      "y": 14.85,
+      "z": 1064.24,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.6733112770721121
+    },
+    {
+      "x": 916.41,
+      "y": 14.67,
+      "z": 1075.43,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.408190985474811
+    },
+    {
+      "x": 927.07,
+      "y": 14.5,
+      "z": 1085.99,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.0811973581883514
+    },
+    {
+      "x": 938.22,
+      "y": 14.35,
+      "z": 1096.02,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 0.7066978969777554
+    },
+    {
+      "x": 949.72,
+      "y": 14.21,
+      "z": 1105.65,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 0.30114742304122044
+    },
+    {
+      "x": 961.44,
+      "y": 14.09,
+      "z": 1115.01,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -0.11763491773010584
+    },
+    {
+      "x": 973.23,
+      "y": 17.37,
+      "z": 1124.28,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -0.5312485954233642
+    },
+    {
+      "x": 984.99,
+      "y": 18.11,
+      "z": 1133.6,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -0.9215201817255647
+    },
+    {
+      "x": 996.6,
+      "y": 18.85,
+      "z": 1143.1,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.2713018571162702
+    },
+    {
+      "x": 1007.96,
+      "y": 16.43,
+      "z": 1152.89,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.5652248546863032
+    },
+    {
+      "x": 1018.99,
+      "y": 17.11,
+      "z": 1163.06,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.7903747356393604
+    },
+    {
+      "x": 1029.63,
+      "y": 17.78,
+      "z": 1173.63,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.9368588261064381
+    },
+    {
+      "x": 1039.83,
+      "y": 18.46,
+      "z": 1184.62,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.998240883137478
+    },
+    {
+      "x": 1049.61,
+      "y": 19.13,
+      "z": 1196,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.9718238914418362
+    },
+    {
+      "x": 1058.97,
+      "y": 18.69,
+      "z": 1207.72,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.8587685653061012
+    },
+    {
+      "x": 1067.99,
+      "y": 16.2,
+      "z": 1219.71,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.6640423489317997
+    },
+    {
+      "x": 1076.77,
+      "y": 17.4,
+      "z": 1231.87,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.3962011560248746
+    },
+    {
+      "x": 1085.44,
+      "y": 19.1,
+      "z": 1244.11,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -1.0670134386000427
+    },
+    {
+      "x": 1094.15,
+      "y": 21,
+      "z": 1256.32,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -0.6909431027290487
+    },
+    {
+      "x": 1103.07,
+      "y": 22.2,
+      "z": 1268.38,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": -0.2845139909688163
+    },
+    {
+      "x": 1112.35,
+      "y": 20.4,
+      "z": 1280.17,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 0.13441614505094984
+    },
+    {
+      "x": 1122.13,
+      "y": 17.6,
+      "z": 1291.54,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 0.5474402815645648
+    },
+    {
+      "x": 1132.53,
+      "y": 15.4,
+      "z": 1302.35,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 0.9364108936199169
+    },
+    {
+      "x": 1143.63,
+      "y": 14.6,
+      "z": 1312.43,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.2842373241249305
+    },
+    {
+      "x": 1155.46,
+      "y": 14.4,
+      "z": 1321.65,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.575636716053679
+    },
+    {
+      "x": 1168.01,
+      "y": 14.4,
+      "z": 1329.88,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.7978055132249344
+    },
+    {
+      "x": 1181.2,
+      "y": 14.4,
+      "z": 1337.01,
+      "surface": "gravel",
+      "gutterSide": 0,
+      "bankDeg": 1.9409820251373175
+    }
+  ]
+}

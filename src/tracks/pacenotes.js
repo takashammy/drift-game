@@ -53,12 +53,12 @@ function findCorners(samples) {
 function findCrests(samples) {
   const notes = [];
   for (let i = 4; i < samples.length - 4; i++) {
-    const prev = samples[i - 3].y;
+    const prev = samples[i - 4].y;
     const here = samples[i].y;
-    const next = samples[i + 3].y;
+    const next = samples[i + 4].y;
     const rise = here - prev;
     const drop = here - next;
-    if (rise > 1.15 && drop > 1.35 && here >= samples[i - 1].y && here >= samples[i + 1].y) {
+    if (rise > 0.45 && drop > 0.7 && here >= samples[i - 1].y && here >= samples[i + 1].y) {
       const lead = 90;
       notes.push({
         sMeters: Math.max(0, samples[i].s - lead),
@@ -86,6 +86,7 @@ function spaceNotes(notes, totalLength) {
   }
   return kept.map((note) => ({
     sMeters: Math.min(totalLength, Math.max(0, note.sMeters)),
+    turnInS: Math.min(totalLength, Math.max(0, note.turnInS ?? note.sMeters)),
     severity: note.severity,
     dir: note.dir,
     label: note.label,
