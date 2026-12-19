@@ -18,7 +18,21 @@ export function createBattleState() {
   };
 }
 
-export function battleSpawns(leadSlot, base) {
+export function battleSpawns(leadSlot, base, track) {
+  if (track?.sampleAtS && track.getProgress && track.totalLength) {
+    const startS = track.getProgress({ x: base.x, z: base.z }).sMeters;
+    let leadS = startS;
+    let chaseS = startS - 9;
+    if (chaseS < 0) {
+      chaseS = 0;
+      leadS = Math.min(track.totalLength - 1, startS + 9);
+    }
+    const leadAt = track.sampleAtS(leadS);
+    const chaseAt = track.sampleAtS(chaseS);
+    const lead = { x: leadAt.pos.x, z: leadAt.pos.z, yaw: leadAt.yaw };
+    const chase = { x: chaseAt.pos.x, z: chaseAt.pos.z, yaw: chaseAt.yaw };
+    return leadSlot === 1 ? { 1: lead, 2: chase } : { 1: chase, 2: lead };
+  }
   const fx = Math.sin(base.yaw);
   const fz = Math.cos(base.yaw);
   const lead = { x: base.x, z: base.z, yaw: base.yaw };

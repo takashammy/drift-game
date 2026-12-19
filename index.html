@@ -254,6 +254,88 @@
       color: #f4f7fb;
       font-weight: 700;
     }
+    #quality-toggle, #fullscreen-toggle {
+      position: fixed;
+      top: 54px;
+      z-index: 6;
+      pointer-events: auto;
+      border: 0;
+      border-radius: 8px;
+      padding: 8px 12px;
+      background: #243044;
+      color: #f4f7fb;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    #quality-toggle { left: 348px; }
+    #fullscreen-toggle { left: 448px; }
+    #pause-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(5, 7, 12, 0.62);
+    }
+    #pause-overlay[hidden] { display: none; }
+    .pause-card {
+      width: min(520px, calc(100vw - 32px));
+      padding: 22px 24px;
+      border-radius: 16px;
+      background: #101826;
+      border: 1px solid var(--hud-line);
+    }
+    .pause-card h2 { margin: 0 0 10px; }
+    .pause-card p { margin: 0 0 8px; color: var(--muted); line-height: 1.4; }
+    .pause-actions { display: flex; gap: 8px; margin-top: 14px; }
+    .pause-actions button {
+      border: 0;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-weight: 800;
+      cursor: pointer;
+      background: #f5c542;
+      color: #111;
+    }
+    #gpx-import {
+      position: fixed;
+      left: 228px;
+      top: 54px;
+      z-index: 6;
+      pointer-events: auto;
+      border: 0;
+      border-radius: 8px;
+      padding: 8px 12px;
+      background: #243044;
+      color: #f4f7fb;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    #gpx-status {
+      position: fixed;
+      left: 348px;
+      top: 60px;
+      z-index: 6;
+      color: #f5c542;
+      font-size: 12px;
+      font-weight: 700;
+      pointer-events: none;
+    }
+    #gpx-status[hidden] { display: none; }
+    #route-minimap {
+      position: fixed;
+      right: 18px;
+      top: 18px;
+      z-index: 5;
+      width: 180px;
+      height: 140px;
+      border: 1px solid var(--hud-line);
+      border-radius: 10px;
+      pointer-events: none;
+    }
+    #route-minimap[hidden] { display: none; }
+    #debug-hud.visible { top: 168px; }
     #record-banner {
       position: fixed;
       left: 50%;
@@ -446,12 +528,18 @@
   <input id="audio-volume" type="range" min="0" max="1" step="0.05" value="0.7" />
   <select id="track-select">
     <option value="proving">Proving Ground</option>
-    <option value="haruna_downhill">Mt. Haruna Downhill (Touge)</option>
+    <option value="haruna_downhill">Mt. Haruna (Real Route 33)</option>
     <option value="fafe_gravel">Fafe Gravel (WRC)</option>
     <option value="col_de_turini">Col de Turini (Monte Carlo)</option>
     <option value="irohazaka">Irohazaka Downhill (Nikko)</option>
   </select>
   <button id="ghost-toggle" type="button">Ghost: ON</button>
+  <button id="quality-toggle" type="button">High</button>
+  <button id="fullscreen-toggle" type="button">F11</button>
+  <button id="gpx-import" type="button">Import .GPX</button>
+  <input id="gpx-input" type="file" accept=".gpx,application/gpx+xml,text/xml" hidden />
+  <div id="gpx-status" hidden></div>
+  <canvas id="route-minimap" width="180" height="140" hidden></canvas>
   <div id="stage-pill" hidden><span id="stage-progress">0%</span><span id="stage-timer">0:00.00</span></div>
   <div id="pacenote" hidden>LEFT 4 · 80m</div>
   <div id="finish-banner" hidden>Finish 0:00.00</div>
@@ -584,7 +672,19 @@
     </div>
   </aside>
 
-  <div id="help-bar">1P WASD/Arrows · 2P P1 WASD+Space · P2 Arrows+Right Shift · F2 split · G garage · N night · H debug</div>
+  <div id="help-bar">1P WASD/Arrows · 2P P1 WASD+Space · P2 Arrows+Right Shift · F2 split · G garage · N night · H debug · Esc pause · F11 fullscreen</div>
+  <div id="pause-overlay" hidden>
+    <div class="pause-card">
+      <h2>Paused</h2>
+      <p>P1 WASD / arrows, Space handbrake. P2 arrows and Right Shift. Phone: tilt to steer, touch throttle, brake, and handbrake.</p>
+      <p>Tab car · G garage · F2 split · N night · C camera · M mute · R restart · F11 fullscreen</p>
+      <div class="pause-actions">
+        <button id="pause-resume" type="button">Resume</button>
+        <button id="pause-restart" type="button">Restart Stage</button>
+        <button id="pause-garage" type="button">Open Garage</button>
+      </div>
+    </div>
+  </div>
 
   <div id="hud">
     <div class="hud-speed"><span id="hud-speed">0</span> <small>km/h</small></div>

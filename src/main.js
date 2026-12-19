@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CAR_PHYSICS_OVERRIDES, cloneTuning, RENDER_CONFIG } from './config/constants.js';
 import {
   applyLightingMode,
+  applyShadowQuality,
   createDefaultViews,
   createRenderer,
   createSceneBundle,
@@ -32,6 +33,8 @@ import {
 } from './garage/garageStore.js';
 import { createProvingGround } from './tracks/provingGround.js';
 import { loadStage } from './tracks/trackLoader.js';
+import { buildHighCraftHarunaStage, parseGpxXml } from './tracks/harunaFull.js';
+import { createRouteMinimap } from './tracks/routeMinimap.js';
 import harunaDownhill from './tracks/data/haruna_downhill.json';
 import fafeGravel from './tracks/data/fafe_gravel.json';
 import colDeTurini from './tracks/data/col_de_turini.json';
@@ -72,6 +75,8 @@ const STAGES = {
   col_de_turini: colDeTurini,
   irohazaka: irohazaka,
 };
+let customGpxDef = null;
+const routeMinimap = createRouteMinimap(document.getElementById('route-minimap'));
 const ghostRecorder = createGhostRecorder();
 let ghostEnabled = true;
 let ghostRecord = null;
@@ -90,6 +95,9 @@ const selection = getSelection();
 const players = [createPlayer(1, selection.p1), createPlayer(2, selection.p2)];
 const garage = createGarageScene(renderer);
 let garageOpen = false;
+let paused = false;
+let quality = 'high';
+let shadowFrame = 0;
 let garageSlot = 1;
 let garageRig = null;
 
@@ -241,6 +249,14 @@ function toggleCarbon(player) {
 
 function spawnFor(slot, base) {
   if (slot === 1) return { ...base };
+  if (track.sampleAtS && track.getProgress) {
+    const startS = track.getProgress({ x: base.x, z: base.z }).sMeters;
+    const behindS = startS - 9;
+    if (behindS >= 0) {
+      const sample = track.sampleAtS(behindS);
+      return { x: sample.pos.x, z: sample.pos.z, yaw: sample.yaw };
+    }
+  }
   if (track.getProgress) {
     return {
       x: base.x - Math.sin(base.yaw) * 8,
@@ -255,6 +271,20 @@ function loop() {
   const rawDt = clock.getDelta();
   const dt = Math.min(rawDt, RENDER_CONFIG.maxDeltaSec);
   handleHotkeys();
+  if (paused && !garageOpen) {
+    const livePaused = activePlayers();
+    for (const player of livePaused) {
+      syncCar(player, 0);
+      updateChaseCamera(player.cameraController, player.telemetry, 0);
+    }
+    const viewsPaused = splitScreen
+      ? createDefaultViews(players[0].cameraController.camera, players[1].cameraController.camera)
+      : createDefaultViews(players[0].cameraController.camera);
+    renderSplitScreen(scene, viewsPaused, (_view, index) => applyGhostView(index));
+    updateHud(rawDt);
+    requestAnimationFrame(loop);
+    return;
+  }
   if (garageOpen) {
     garage.update(dt);
     if (garageRig) {
@@ -291,7 +321,10 @@ function loop() {
     syncCar(player, dt);
     updateChaseCamera(player.cameraController, player.telemetry, dt);
   }
-  followSplitShadow(lights, live.map((player) => player.carRig.root.position), splitScreen);
+  shadowFrame += 1;
+  if (quality !== 'eco' || shadowFrame % 2 === 0) {
+    followSplitShadow(lights, live.map((player) => player.carRig.root.position), splitScreen, quality === 'eco' ? 0.5 : 1);
+  }
   for (const player of live) updatePlayerJuice(player, dt);
   audio.update(players, splitScreen);
   effects.update(live.map((player) => player.telemetry), dt, night);
@@ -305,6 +338,7 @@ function loop() {
   layoutSplitHud();
   renderBattleUi();
   updateStageHud(dt);
+  routeMinimap.draw(track, players, splitScreen);
   updateHud(rawDt);
   requestAnimationFrame(loop);
 }
@@ -329,13 +363,18 @@ function handleHotkeys() {
     const button = document.getElementById('audio-toggle');
     if (button) button.textContent = audio.isMuted() ? 'Audio: OFF' : 'Audio: ON';
   }
+  if (consumeKey('Escape')) setPaused(!paused);
+  if (consumeKey('F11')) toggleFullscreen();
+  if (paused) return;
   if (consumeKey('KeyG')) setGarageOpen(!garageOpen);
   if (garageOpen) return;
+  if (consumeKey('KeyR')) resetPlayers(spawnName);
   if (consumeKey('F2')) setSplitScreen(!splitScreen);
   if (consumeKey('Tab')) swapCar(players[0], nextCarId(players[0].carId));
   if (consumeKey('KeyN')) {
     night = !night;
     applyLightingMode(scene, renderer, lights, night);
+    track.setNightLighting?.(night ? 1.0 : 0.15);
     for (const player of players) {
       if (night && player.carRig.setHeadlightMode) player.carRig.setHeadlightMode('up');
       else player.carRig.setHeadlights(true);
@@ -398,7 +437,8 @@ function swapCar(player, carId) {
   player.tuning = hasProfile(carId) ? { ...profile.tuning } : tuningForCar(carId, player.preset || 'rally');
   player.vehicle = createVehicle(carId, player.tuning, profile);
   saveSelection(players[0].carId, players[1].carId);
-  resetVehicle(player.vehicle, spawnFor(player.slot, track.spawns[spawnName]));
+  resetVehicle(player.vehicle, spawnFor(player.slot, track.spawns[spawnName] || track.spawns.start || track.spawns.skidpad));
+  snapToRoad(player);
   player.telemetry = stepPhysics(player.vehicle, player.input, track, 0);
   applyPlayerVisuals(player);
   player.carRig.root.visible = player.slot === 1 || splitScreen;
@@ -448,12 +488,19 @@ function snapToRoad(player) {
   player.vehicle.lastHeight = y;
 }
 
-function switchTrack(nextId) {
-  if (!STAGES.hasOwnProperty(nextId) || nextId === trackId) return;
+function switchTrack(nextId, force = false) {
+  const known = nextId === 'gpx_import' ? !!customGpxDef : STAGES.hasOwnProperty(nextId);
+  if (!known || (!force && nextId === trackId)) return;
   scene.remove(track.group);
   track.dispose?.();
   trackId = nextId;
-  track = nextId === 'proving' ? createProvingGround() : loadStage(STAGES[nextId]);
+  track = nextId === 'proving'
+    ? createProvingGround()
+    : nextId === 'haruna_downhill'
+      ? buildHighCraftHarunaStage()
+      : nextId === 'gpx_import'
+        ? buildHighCraftHarunaStage(customGpxDef)
+        : loadStage(STAGES[nextId]);
   scene.add(track.group);
   spawnName = track.spawns.start ? 'start' : 'skidpad';
   const wantNight = !!track.stage?.defaultNight;
@@ -461,6 +508,7 @@ function switchTrack(nextId) {
     night = wantNight;
     applyLightingMode(scene, renderer, lights, night);
   }
+  track.setNightLighting?.(night ? 1.0 : 0.15);
   for (const player of players) {
     if (night && player.carRig.setHeadlightMode) {
       player.headlightMode = 'up';
@@ -532,6 +580,24 @@ function formatStageTime(sec) {
   return `${m}:${s.toFixed(2).padStart(5, '0')}`;
 }
 
+function setPaused(on) {
+  paused = on;
+  const overlay = document.getElementById('pause-overlay');
+  if (overlay) overlay.hidden = !paused;
+}
+
+function toggleFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen?.();
+  else document.documentElement.requestFullscreen?.();
+}
+
+function setQuality(next) {
+  quality = next === 'eco' ? 'eco' : 'high';
+  applyShadowQuality(renderer, lights, quality);
+  const button = document.getElementById('quality-toggle');
+  if (button) button.textContent = quality === 'eco' ? 'Eco 2P' : 'High';
+}
+
 function setSplitScreen(on) {
   splitScreen = on;
   if (!on) stopBattle(battle);
@@ -570,7 +636,7 @@ function beginMode(modeId) {
 function placeBattleCars() {
   const base = track.spawns[spawnName];
   const spots = battle.modeId === 'touge_battle'
-    ? battleSpawns(battle.leadSlot, base)
+    ? battleSpawns(battle.leadSlot, base, track)
     : {
       1: { x: base.x, z: base.z, yaw: base.yaw },
       2: { x: base.x + 4.6, z: base.z - 1.5, yaw: base.yaw },
@@ -824,6 +890,7 @@ function applyGarageBuild(player) {
   const keep = { x: player.vehicle.pos.x, z: player.vehicle.pos.z, yaw: player.vehicle.yaw };
   player.vehicle = createVehicle(player.carId, player.tuning, profile);
   resetVehicle(player.vehicle, keep);
+  snapToRoad(player);
   setVehicleTuning(player.vehicle, player.tuning);
   applyPlayerVisuals(player);
   if (player.slot === 1) syncTuningPanel(player.tuning);
@@ -1050,7 +1117,48 @@ function bindUi() {
   });
   document.getElementById('pair-close').addEventListener('click', () => modal.classList.remove('open'));
   document.getElementById('split-toggle').addEventListener('click', () => setSplitScreen(!splitScreen));
+  document.getElementById('quality-toggle').addEventListener('click', () => setQuality(quality === 'high' ? 'eco' : 'high'));
+  document.getElementById('fullscreen-toggle').addEventListener('click', () => toggleFullscreen());
+  document.getElementById('pause-resume').addEventListener('click', () => setPaused(false));
+  document.getElementById('pause-restart').addEventListener('click', () => {
+    setPaused(false);
+    resetPlayers(spawnName);
+  });
+  document.getElementById('pause-garage').addEventListener('click', () => {
+    setPaused(false);
+    setGarageOpen(true);
+  });
   document.getElementById('track-select').addEventListener('change', (event) => switchTrack(event.target.value));
+  const gpxInput = document.getElementById('gpx-input');
+  document.getElementById('gpx-import').addEventListener('click', () => gpxInput.click());
+  gpxInput.addEventListener('change', async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    const status = document.getElementById('gpx-status');
+    try {
+      customGpxDef = parseGpxXml(await file.text(), file.name);
+      customGpxDef.subtitle = `Imported GPX · ${customGpxDef.gpsPoints.length} waypoints`;
+      let option = document.querySelector('#track-select option[value="gpx_import"]');
+      if (!option) {
+        option = document.createElement('option');
+        option.value = 'gpx_import';
+        document.getElementById('track-select').appendChild(option);
+      }
+      option.textContent = customGpxDef.title;
+      document.getElementById('track-select').value = 'gpx_import';
+      switchTrack('gpx_import', true);
+      if (status) {
+        status.hidden = false;
+        status.textContent = `${customGpxDef.title} · ${customGpxDef.gpsPoints.length} pts`;
+      }
+    } catch (error) {
+      if (status) {
+        status.hidden = false;
+        status.textContent = error.message || 'GPX import failed';
+      }
+    }
+  });
   document.getElementById('p1-car').addEventListener('change', (event) => swapCar(players[0], event.target.value));
   document.getElementById('p2-car').addEventListener('change', (event) => swapCar(players[1], event.target.value));
   document.getElementById('p1-livery').addEventListener('click', () => toggleLivery(players[0], 'p1-livery'));
@@ -1130,7 +1238,7 @@ function refreshGhostForTrack() {
     scene.remove(ghostRig.root);
     ghostRig = null;
   }
-  ghostRecord = track.getProgress ? loadGhost(trackId) : null;
+  ghostRecord = track.getProgress ? loadGhost(track.stage?.id || trackId) : null;
   if (!ghostRecord || splitScreen) return;
   ghostRig = loadCar(ghostRecord.carId || players[0].carId);
   ghostRig.optimizeStaticChassis();
@@ -1157,7 +1265,7 @@ function updateGhostCar() {
 function finishGhostRun() {
   if (splitScreen || !track.getProgress) return;
   const samples = stopGhostRecording(ghostRecorder);
-  const result = saveGhostIfBest(trackId, stageClock, players[0].carId, players[0].paintHex, samples);
+  const result = saveGhostIfBest(track.stage?.id || trackId, stageClock, players[0].carId, players[0].paintHex, samples);
   const banner = document.getElementById('record-banner');
   if (result.saved && banner) {
     banner.hidden = false;
