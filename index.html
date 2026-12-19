@@ -60,7 +60,7 @@
       display: none;
     }
     #debug-hud.visible { display: block; }
-    #connect-phone, #split-toggle {
+    #connect-phone, #split-toggle, #garage-toggle {
       position: fixed;
       top: 18px;
       z-index: 6;
@@ -81,7 +81,46 @@
       background: #243044;
       color: #f4f7fb;
     }
-    #split-toggle.active { background: #f5c542; color: #111; }
+    #split-toggle.active, #garage-toggle.active { background: #f5c542; color: #111; }
+    #garage-toggle { left: 430px; background: #243044; color: #f4f7fb; }
+    #garage-panel {
+      position: fixed;
+      z-index: 6;
+      top: 64px;
+      right: 16px;
+      width: 340px;
+      max-height: calc(100vh - 88px);
+      overflow: auto;
+      padding: 12px;
+      background: rgba(8, 12, 20, 0.88);
+      border: 1px solid var(--hud-line);
+      border-radius: 12px;
+      pointer-events: auto;
+    }
+    #garage-panel[hidden] { display: none; }
+    #garage-panel h2 { margin: 0 0 8px; font-size: 14px; }
+    #garage-panel h3 { margin: 12px 0 6px; font-size: 12px; color: var(--muted); }
+    .garage-row, .garage-upgrades, .garage-presets, .garage-slots { display: flex; flex-wrap: wrap; gap: 6px; }
+    .garage-row button, .garage-upgrades button, .garage-presets button, .garage-slots button, #garage-back, #garage-mood, #garage-reset {
+      border: 0;
+      border-radius: 6px;
+      padding: 6px 8px;
+      background: #243044;
+      color: var(--text);
+      cursor: pointer;
+      font-size: 11px;
+    }
+    .garage-row button.active, .garage-upgrades button.active, .garage-slots button.active, .garage-presets button.active {
+      background: #f5c542;
+      color: #111;
+    }
+    .stat-bar { margin-top: 6px; font-size: 11px; color: var(--muted); }
+    .stat-bar i { display: block; height: 6px; margin-top: 3px; background: #1b2433; border-radius: 99px; overflow: hidden; }
+    .stat-bar b { display: block; height: 100%; background: #f5c542; }
+    #garage-panel label { display: block; font-size: 11px; color: var(--muted); margin-top: 8px; }
+    #garage-panel input[type="range"] { width: 100%; }
+    .swatch-row { display: flex; gap: 6px; margin-top: 6px; }
+    .swatch-row button { width: 22px; height: 22px; border-radius: 50%; border: 1px solid #fff3; padding: 0; }
     #slot-menu {
       position: fixed;
       left: 18px;
@@ -356,6 +395,7 @@
 
   <button id="connect-phone" type="button">Connect Phone</button>
   <button id="split-toggle" type="button">1P</button>
+  <button id="garage-toggle" type="button">Garage (G)</button>
   <select id="track-select">
     <option value="proving">Proving Ground</option>
     <option value="haruna_downhill">Mt. Haruna Downhill (Touge)</option>
@@ -453,7 +493,44 @@
     </div>
   </div>
 
-  <div id="help-bar">1P WASD/Arrows · 2P P1 WASD+Space · P2 Arrows+Right Shift · F2 split · N night · H debug</div>
+  <aside id="garage-panel" hidden>
+    <h2>3D Garage</h2>
+    <div class="garage-slots">
+      <button type="button" data-garage-slot="1" class="active">P1</button>
+      <button type="button" data-garage-slot="2" id="garage-p2-tab" hidden>P2</button>
+    </div>
+    <h3>Car Roster</h3>
+    <div class="garage-row" id="garage-roster"></div>
+    <div class="stat-bar">Power <span id="stat-power">0</span><i><b id="bar-power"></b></i></div>
+    <div class="stat-bar">Weight <span id="stat-weight">0</span><i><b id="bar-weight"></b></i></div>
+    <div class="stat-bar">Grip <span id="stat-grip">0</span><i><b id="bar-grip"></b></i></div>
+    <div class="stat-bar">Drift Angle <span id="stat-drift">0</span><i><b id="bar-drift"></b></i></div>
+    <h3>Visuals</h3>
+    <div class="swatch-row" id="garage-swatches"></div>
+    <label>Custom paint <input id="garage-paint" type="color" value="#c8c9c4" /></label>
+    <div class="garage-row" id="garage-visuals"></div>
+    <h3>Upgrades</h3>
+    <div class="garage-upgrades" id="garage-upgrades"></div>
+    <h3>Saved Tuning</h3>
+    <label>Center diff rear bias <span id="g-val-bias">0.55</span><input id="g-tune-bias" type="range" min="0.30" max="1.00" step="0.01" /></label>
+    <label>Drift assist <span id="g-val-assist">0.32</span><input id="g-tune-assist" type="range" min="0" max="1" step="0.01" /></label>
+    <label>Max steer lock <span id="g-val-steer">32</span><input id="g-tune-steer" type="range" min="28" max="48" step="1" /></label>
+    <label>Ride height <span id="g-val-ride">0.00</span><input id="g-tune-ride" type="range" min="-0.04" max="0.05" step="0.005" /></label>
+    <label>Brake bias <span id="g-val-brake">0.62</span><input id="g-tune-brake" type="range" min="0.45" max="0.80" step="0.01" /></label>
+    <label>Final drive <span id="g-val-final">1.00</span><input id="g-tune-final" type="range" min="0.80" max="1.30" step="0.01" /></label>
+    <div class="garage-presets">
+      <button type="button" data-garage-preset="rally">Rally</button>
+      <button type="button" data-garage-preset="tougeDrift">Touge Drift</button>
+      <button type="button" data-garage-preset="trackGrip">Track Grip</button>
+    </div>
+    <div class="garage-presets">
+      <button id="garage-mood" type="button">WRC Service Park</button>
+      <button id="garage-reset" type="button">Reset Build</button>
+      <button id="garage-back" type="button">Back to Track</button>
+    </div>
+  </aside>
+
+  <div id="help-bar">1P WASD/Arrows · 2P P1 WASD+Space · P2 Arrows+Right Shift · F2 split · G garage · N night · H debug</div>
 
   <div id="hud">
     <div class="hud-speed"><span id="hud-speed">0</span> <small>km/h</small></div>
@@ -472,6 +549,7 @@
     <div>Triangles <b id="dbg-tris">0</b></div>
     <div>Slip <b id="dbg-slip">0.0°</b></div>
     <div>Car <b id="dbg-car">impreza555</b></div>
+    <div>Geo <b id="dbg-geo">0</b> · Tex <b id="dbg-tex">0</b></div>
   </div>
 
   <aside id="tuning-panel">

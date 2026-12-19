@@ -20,6 +20,16 @@ import {
   stepPhysics,
 } from './engine/physics.js';
 import { listCarIds, loadCar } from './cars/carFactory.js';
+import { createGarageScene, disposeCarRig } from './garage/garageScene.js';
+import {
+  computeEffectivePhysics,
+  getProfile,
+  getSelection,
+  hasProfile,
+  resetProfile,
+  saveProfile,
+  saveSelection,
+} from './garage/garageStore.js';
 import { createProvingGround } from './tracks/provingGround.js';
 import { loadStage } from './tracks/trackLoader.js';
 import harunaDownhill from './tracks/data/haruna_downhill.json';
@@ -56,7 +66,12 @@ let splitScreen = false;
 let night = false;
 let spawnName = 'skidpad';
 const battle = createBattleState();
-const players = [createPlayer(1, 'impreza555'), createPlayer(2, 'rx7FD3S')];
+const selection = getSelection();
+const players = [createPlayer(1, selection.p1), createPlayer(2, selection.p2)];
+const garage = createGarageScene(renderer);
+let garageOpen = false;
+let garageSlot = 1;
+let garageRig = null;
 
 const rtcHost = createRtcHost({
   onInput: (slot, packet) => setExternalInput(slot, packet),
@@ -82,8 +97,9 @@ function createPlayer(slot, carId) {
   const carRig = loadCar(carId);
   scene.add(carRig.root);
   carRig.optimizeStaticChassis();
-  const tuning = tuningForCar(carId, 'rally');
-  const vehicle = createVehicle(carId, tuning);
+  const profile = getProfile(carId);
+  const tuning = hasProfile(carId) ? { ...profile.tuning } : tuningForCar(carId, 'rally');
+  const vehicle = createVehicle(carId, tuning, profile);
   resetVehicle(vehicle, spawnFor(slot, track.spawns.skidpad));
   const player = {
     slot,
@@ -94,13 +110,15 @@ function createPlayer(slot, carId) {
     cameraController: createChaseCamera(),
     telemetry: null,
     input: { steer: 0, throttle: 0, brake: 0, handbrake: 0, source: 'KEYBOARD' },
-    livery: 'rally',
-    tires: 'gravel',
+    livery: profile.livery,
+    tires: profile.tireSetup,
     lightPod: true,
     preset: 'rally',
-    headlightMode: 'up',
-    carbonHood: false,
-    paintHex: null,
+    headlightMode: profile.headlightMode || 'up',
+    carbonHood: !!profile.carbonHood,
+    paintHex: profile.paintHex || null,
+    spoiler: profile.spoiler,
+    caliperMode: profile.caliperMode || 0,
     prevGear: 1,
     prevGutter: false,
     prevAirborne: false,
@@ -210,6 +228,18 @@ function loop() {
   const rawDt = clock.getDelta();
   const dt = Math.min(rawDt, RENDER_CONFIG.maxDeltaSec);
   handleHotkeys();
+  if (garageOpen) {
+    garage.update(dt);
+    if (garageRig) {
+      garageRig.setRideHeight(players[garageSlot - 1].tuning.rideHeightOffset);
+      garageRig.updateDrawInstances();
+      garageRig.updatePopUps?.(dt);
+    }
+    renderSplitScreen(garage.scene, createDefaultViews(garage.camera));
+    updateHud(rawDt);
+    requestAnimationFrame(loop);
+    return;
+  }
   const live = activePlayers();
   for (const player of live) player.input = poll(player.slot, splitScreen);
 
@@ -265,6 +295,8 @@ function syncCar(player, dt) {
 }
 
 function handleHotkeys() {
+  if (consumeKey('KeyG')) setGarageOpen(!garageOpen);
+  if (garageOpen) return;
   if (consumeKey('F2')) setSplitScreen(!splitScreen);
   if (consumeKey('Tab')) swapCar(players[0], nextCarId(players[0].carId));
   if (consumeKey('KeyN')) {
@@ -318,14 +350,20 @@ function nextCarId(carId) {
 function swapCar(player, carId) {
   scene.remove(player.carRig.root);
   player.carId = carId;
-  player.paintHex = null;
-  player.spoiler = 'gt4';
-  player.caliperMode = 0;
+  const profile = getProfile(carId);
+  player.paintHex = profile.paintHex || null;
+  player.spoiler = profile.spoiler;
+  player.caliperMode = profile.caliperMode || 0;
+  player.livery = profile.livery;
+  player.tires = profile.tireSetup;
+  player.carbonHood = !!profile.carbonHood;
+  player.headlightMode = profile.headlightMode || 'up';
   player.carRig = loadCar(carId);
   scene.add(player.carRig.root);
   player.carRig.optimizeStaticChassis();
-  player.tuning = tuningForCar(carId, player.preset || 'rally');
-  player.vehicle = createVehicle(carId, player.tuning);
+  player.tuning = hasProfile(carId) ? { ...profile.tuning } : tuningForCar(carId, player.preset || 'rally');
+  player.vehicle = createVehicle(carId, player.tuning, profile);
+  saveSelection(players[0].carId, players[1].carId);
   resetVehicle(player.vehicle, spawnFor(player.slot, track.spawns[spawnName]));
   player.telemetry = stepPhysics(player.vehicle, player.input, track, 0);
   applyPlayerVisuals(player);
@@ -348,8 +386,9 @@ function applyPlayerVisuals(player) {
   }
   if (player.carRig.setCarbonHood) player.carRig.setCarbonHood(!!player.carbonHood);
   if (player.paintHex && player.carRig.setBodyColor) player.carRig.setBodyColor(player.paintHex);
-  if (player.carRig.setSpoiler && player.carId === 'caymanGT4') player.carRig.setSpoiler(player.spoiler || 'gt4');
+  if (player.carRig.setSpoiler && player.spoiler) player.carRig.setSpoiler(player.spoiler);
   if (player.carRig.setCaliperMode) player.carRig.setCaliperMode(player.caliperMode || 0);
+  persistPlayer(player);
   player.carRig.setRideHeight(player.tuning.rideHeightOffset);
   player.carRig.setNightBeams(night);
   refreshPopupControls();
@@ -611,6 +650,312 @@ function renderPairStatus(state) {
   slots.innerHTML = `${label(1, 'P1 Wheel')}<br>${label(2, 'P2 Wheel')}`;
 }
 
+const SPOILER_OPTIONS = {
+  impreza555: [['grpA', 'Group A'], ['wrc97', 'WRC 97']],
+  evoVI: [['biplane', 'Biplane'], ['low', 'Low Wing']],
+  ae86Trueno: [['oem', 'OEM Lip'], ['trd', 'TRD Ducktail']],
+  rx7FD3S: [['spec99', 'Spec 99'], ['oem', 'OEM'], ['gt', 'GT Wing']],
+  caymanGT4: [['gt4', 'OEM GT4'], ['gt4rs', 'GT4 RS'], ['touring', 'Touring Lip']],
+};
+const PAINT_SWATCHES = ['#c8c9c4', '#f1f5f9', '#f5c800', '#c8102e', '#1d4ed8', '#111827'];
+
+function persistPlayer(player) {
+  saveProfile(player.carId, {
+    paintHex: player.paintHex || undefined,
+    livery: player.livery,
+    tireSetup: player.tires,
+    spoiler: player.spoiler,
+    caliperMode: player.caliperMode || 0,
+    carbonHood: !!player.carbonHood,
+    headlightMode: player.headlightMode || 'up',
+    tuning: { ...player.tuning },
+    upgrades: getProfile(player.carId).upgrades,
+  });
+  saveSelection(players[0].carId, players[1].carId);
+}
+
+function applyRigVisuals(rig, player) {
+  rig.setLivery(player.livery);
+  rig.setTireSetup(player.tires);
+  rig.setLightPod(player.lightPod);
+  if (rig.setHeadlightMode) rig.setHeadlightMode(player.headlightMode || 'up');
+  else rig.setHeadlights(true);
+  if (rig.setCarbonHood) rig.setCarbonHood(!!player.carbonHood);
+  if (player.paintHex && rig.setBodyColor) rig.setBodyColor(player.paintHex);
+  if (rig.setSpoiler && player.spoiler) rig.setSpoiler(player.spoiler);
+  if (rig.setCaliperMode) rig.setCaliperMode(player.caliperMode || 0);
+  rig.setRideHeight(player.tuning.rideHeightOffset);
+}
+
+function showGarageCar() {
+  if (garageRig) {
+    garage.setCar(null);
+    disposeCarRig(garageRig);
+    garageRig = null;
+  }
+  const player = players[garageSlot - 1];
+  garageRig = loadCar(player.carId);
+  garageRig.optimizeStaticChassis();
+  applyRigVisuals(garageRig, player);
+  garage.setCar(garageRig.root);
+}
+
+function setGarageOpen(on) {
+  garageOpen = on;
+  garage.setActive(on);
+  document.getElementById('garage-panel').hidden = !on;
+  document.getElementById('garage-toggle').classList.toggle('active', on);
+  document.getElementById('slot-menu').style.display = on ? 'none' : '';
+  document.getElementById('tuning-panel').style.display = on ? 'none' : '';
+  document.getElementById('hud').style.display = on || splitScreen ? 'none' : '';
+  document.getElementById('garage-p2-tab').hidden = !splitScreen;
+  if (on) {
+    showGarageCar();
+    refreshGaragePanel();
+  } else {
+    if (garageRig) {
+      garage.setCar(null);
+      disposeCarRig(garageRig);
+      garageRig = null;
+    }
+    for (const player of players) applyGarageBuild(player);
+  }
+}
+
+function applyGarageBuild(player) {
+  const profile = getProfile(player.carId);
+  if (player.carRig.carId !== player.carId) {
+    swapCar(player, player.carId);
+    return;
+  }
+  player.livery = profile.livery;
+  player.tires = profile.tireSetup;
+  player.paintHex = profile.paintHex || null;
+  player.spoiler = profile.spoiler;
+  player.caliperMode = profile.caliperMode || 0;
+  player.carbonHood = !!profile.carbonHood;
+  player.headlightMode = profile.headlightMode || 'up';
+  player.tuning = { ...profile.tuning };
+  const keep = { x: player.vehicle.pos.x, z: player.vehicle.pos.z, yaw: player.vehicle.yaw };
+  player.vehicle = createVehicle(player.carId, player.tuning, profile);
+  resetVehicle(player.vehicle, keep);
+  setVehicleTuning(player.vehicle, player.tuning);
+  applyPlayerVisuals(player);
+  if (player.slot === 1) syncTuningPanel(player.tuning);
+}
+
+function refreshGaragePanel() {
+  const player = players[garageSlot - 1];
+  const profile = getProfile(player.carId);
+  const spec = computeEffectivePhysics(CAR_PHYSICS_OVERRIDES[player.carId], profile);
+  document.querySelectorAll('[data-garage-slot]').forEach((button) => {
+    button.classList.toggle('active', Number(button.dataset.garageSlot) === garageSlot);
+  });
+  const roster = document.getElementById('garage-roster');
+  roster.innerHTML = '';
+  for (const id of carIds) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = carLabel(id);
+    button.classList.toggle('active', id === player.carId);
+    button.addEventListener('click', () => {
+      player.carId = id;
+      const next = getProfile(id);
+      player.livery = next.livery;
+      player.tires = next.tireSetup;
+      player.paintHex = next.paintHex || null;
+      player.spoiler = next.spoiler;
+      player.caliperMode = next.caliperMode || 0;
+      player.carbonHood = !!next.carbonHood;
+      player.headlightMode = next.headlightMode || 'up';
+      player.tuning = hasProfile(id) ? { ...next.tuning } : tuningForCar(id, 'rally');
+      saveSelection(players[0].carId, players[1].carId);
+      showGarageCar();
+      refreshGaragePanel();
+    });
+    roster.appendChild(button);
+  }
+  const power = spec.powerHp;
+  const weight = spec.massKg;
+  const grip = (spec.gripScale || 1) * 100;
+  const drift = player.tuning.maxSteerDeg;
+  document.getElementById('stat-power').textContent = `${Math.round(power)} PS`;
+  document.getElementById('stat-weight').textContent = `${Math.round(weight)} kg`;
+  document.getElementById('stat-grip').textContent = `${grip.toFixed(0)}%`;
+  document.getElementById('stat-drift').textContent = `${drift}°`;
+  document.getElementById('bar-power').style.width = `${Math.min(100, (power / 520) * 100)}%`;
+  document.getElementById('bar-weight').style.width = `${Math.min(100, ((1600 - weight) / 700) * 100)}%`;
+  document.getElementById('bar-grip').style.width = `${Math.min(100, grip - 80)}%`;
+  document.getElementById('bar-drift').style.width = `${Math.min(100, (drift / 48) * 100)}%`;
+
+  const swatches = document.getElementById('garage-swatches');
+  swatches.innerHTML = '';
+  const paintSupported = typeof garageRig?.setBodyColor === 'function';
+  document.getElementById('garage-paint').disabled = !paintSupported;
+  if (paintSupported) {
+    for (const hex of PAINT_SWATCHES) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.style.background = hex;
+      button.addEventListener('click', () => setGaragePaint(hex));
+      swatches.appendChild(button);
+    }
+    document.getElementById('garage-paint').value = player.paintHex || garageRig.specs?.colors?.defaultPaintHex || '#c8c9c4';
+  }
+
+  const visuals = document.getElementById('garage-visuals');
+  visuals.innerHTML = '';
+  const addVisual = (label, active, onClick) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.classList.toggle('active', !!active);
+    button.addEventListener('click', onClick);
+    visuals.appendChild(button);
+  };
+  addVisual(player.livery === 'rally' ? 'Livery Rally' : 'Livery Clean', player.livery === 'rally', () => {
+    player.livery = player.livery === 'rally' ? 'clean' : 'rally';
+    persistPlayer(player);
+    applyRigVisuals(garageRig, player);
+    refreshGaragePanel();
+  });
+  for (const tire of ['tarmac', 'gravel', 'snow']) {
+    addVisual(tire, player.tires === tire, () => {
+      player.tires = tire;
+      persistPlayer(player);
+      applyRigVisuals(garageRig, player);
+      refreshGaragePanel();
+    });
+  }
+  for (const [style, label] of SPOILER_OPTIONS[player.carId] || []) {
+    addVisual(label, player.spoiler === style, () => {
+      player.spoiler = style;
+      persistPlayer(player);
+      applyRigVisuals(garageRig, player);
+      refreshGaragePanel();
+    });
+  }
+  if (garageRig.setCaliperMode) {
+    const labels = ['PCCB Yellow', 'Guards Red', 'Satin Black'];
+    addVisual(labels[player.caliperMode || 0], true, () => {
+      player.caliperMode = ((player.caliperMode || 0) + 1) % 3;
+      persistPlayer(player);
+      applyRigVisuals(garageRig, player);
+      refreshGaragePanel();
+    });
+  }
+  if (garageRig.setCarbonHood) {
+    addVisual(player.carbonHood ? 'Carbon Hood On' : 'Carbon Hood', player.carbonHood, () => {
+      player.carbonHood = !player.carbonHood;
+      persistPlayer(player);
+      applyRigVisuals(garageRig, player);
+      refreshGaragePanel();
+    });
+  }
+  if (garageRig.setHeadlightMode) {
+    for (const mode of ['up', 'sleepy', 'down']) {
+      addVisual(`Lights ${mode}`, player.headlightMode === mode, () => {
+        player.headlightMode = mode;
+        persistPlayer(player);
+        applyRigVisuals(garageRig, player);
+        refreshGaragePanel();
+      });
+    }
+  }
+
+  const upgrades = document.getElementById('garage-upgrades');
+  upgrades.innerHTML = '';
+  for (const [key, label] of [['engineTier', 'Engine'], ['weightTier', 'Weight'], ['brakesTier', 'Brakes'], ['tiresTier', 'Tires']]) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    const tier = profile.upgrades[key];
+    button.textContent = `${label} T${tier}`;
+    button.classList.toggle('active', tier > 0);
+    button.addEventListener('click', () => {
+      const nextTier = (tier + 1) % 4;
+      saveProfile(player.carId, { upgrades: { [key]: nextTier } });
+      refreshGaragePanel();
+    });
+    upgrades.appendChild(button);
+  }
+
+  const setSlider = (id, labelId, value, digits) => {
+    document.getElementById(id).value = value;
+    document.getElementById(labelId).textContent = Number(value).toFixed(digits);
+  };
+  setSlider('g-tune-bias', 'g-val-bias', player.tuning.centerDiffRearBias, 2);
+  setSlider('g-tune-assist', 'g-val-assist', player.tuning.driftAssist, 2);
+  setSlider('g-tune-steer', 'g-val-steer', player.tuning.maxSteerDeg, 0);
+  setSlider('g-tune-ride', 'g-val-ride', player.tuning.rideHeightOffset, 2);
+  setSlider('g-tune-brake', 'g-val-brake', player.tuning.brakeBiasFront, 2);
+  setSlider('g-tune-final', 'g-val-final', player.tuning.finalDrive, 2);
+  document.getElementById('garage-mood').textContent = garage.getMood() === 'midnight' ? 'Midnight Touge Bay' : 'WRC Service Park';
+}
+
+function setGaragePaint(hex) {
+  const player = players[garageSlot - 1];
+  if (!garageRig?.setBodyColor) return;
+  player.paintHex = hex;
+  persistPlayer(player);
+  garageRig.setBodyColor(hex);
+  refreshGaragePanel();
+}
+
+function bindGarageUi() {
+  document.getElementById('garage-toggle').addEventListener('click', () => setGarageOpen(!garageOpen));
+  document.getElementById('garage-back').addEventListener('click', () => setGarageOpen(false));
+  document.getElementById('garage-mood').addEventListener('click', () => {
+    garage.setMood(garage.getMood() === 'wrc' ? 'midnight' : 'wrc');
+    refreshGaragePanel();
+  });
+  document.getElementById('garage-reset').addEventListener('click', () => {
+    const player = players[garageSlot - 1];
+    const profile = resetProfile(player.carId);
+    player.livery = profile.livery;
+    player.tires = profile.tireSetup;
+    player.paintHex = null;
+    player.spoiler = profile.spoiler;
+    player.caliperMode = 0;
+    player.carbonHood = false;
+    player.tuning = tuningForCar(player.carId, 'rally');
+    showGarageCar();
+    refreshGaragePanel();
+  });
+  document.querySelectorAll('[data-garage-slot]').forEach((button) => {
+    button.addEventListener('click', () => {
+      garageSlot = Number(button.dataset.garageSlot);
+      showGarageCar();
+      refreshGaragePanel();
+    });
+  });
+  document.getElementById('garage-paint').addEventListener('input', (event) => setGaragePaint(event.target.value));
+  const bindGarageSlider = (id, key, digits) => {
+    document.getElementById(id).addEventListener('input', (event) => {
+      const player = players[garageSlot - 1];
+      player.tuning[key] = Number(event.target.value);
+      persistPlayer(player);
+      if (key === 'rideHeightOffset' && garageRig) garageRig.setRideHeight(player.tuning.rideHeightOffset);
+      refreshGaragePanel();
+    });
+  };
+  bindGarageSlider('g-tune-bias', 'centerDiffRearBias', 2);
+  bindGarageSlider('g-tune-assist', 'driftAssist', 2);
+  bindGarageSlider('g-tune-steer', 'maxSteerDeg', 0);
+  bindGarageSlider('g-tune-ride', 'rideHeightOffset', 2);
+  bindGarageSlider('g-tune-brake', 'brakeBiasFront', 2);
+  bindGarageSlider('g-tune-final', 'finalDrive', 2);
+  document.querySelectorAll('[data-garage-preset]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const player = players[garageSlot - 1];
+      player.tuning = tuningForCar(player.carId, button.dataset.garagePreset);
+      player.preset = button.dataset.garagePreset;
+      persistPlayer(player);
+      if (garageRig) garageRig.setRideHeight(player.tuning.rideHeightOffset);
+      refreshGaragePanel();
+    });
+  });
+}
+
 function bindUi() {
   const modal = document.getElementById('pair-modal');
   document.getElementById('connect-phone').addEventListener('click', async () => {
@@ -674,6 +1019,7 @@ function bindUi() {
   bindSlider('tune-ride', 'val-ride', 'rideHeightOffset', 2);
   document.getElementById('preset-rally').addEventListener('click', () => applyPreset('rally'));
   document.getElementById('preset-touge').addEventListener('click', () => applyPreset('tougeDrift'));
+  bindGarageUi();
 }
 
 function bindSlider(id, labelId, key, digits) {
@@ -683,6 +1029,7 @@ function bindSlider(id, labelId, key, digits) {
       player.tuning[key] = Number(el.value);
       setVehicleTuning(player.vehicle, player.tuning);
       if (key === 'rideHeightOffset') player.carRig.setRideHeight(player.tuning.rideHeightOffset);
+      persistPlayer(player);
     }
     document.getElementById(labelId).textContent = Number(el.value).toFixed(digits);
   });
@@ -753,9 +1100,13 @@ function updateHud(dt) {
   document.getElementById('dbg-draws').textContent = String(stats.drawCalls);
   document.getElementById('dbg-tris').textContent = String(stats.triangles);
   document.getElementById('dbg-slip').textContent = `${telemetry.slipAngleDeg.toFixed(1)}°`;
-  document.getElementById('dbg-car').textContent = splitScreen
-    ? `${players[0].carId} / ${players[1].carId}`
-    : players[0].carId;
+  document.getElementById('dbg-car').textContent = garageOpen
+    ? `garage ${players[garageSlot - 1].carId}`
+    : splitScreen
+      ? `${players[0].carId} / ${players[1].carId}`
+      : players[0].carId;
+  document.getElementById('dbg-geo').textContent = String(renderer.info.memory.geometries);
+  document.getElementById('dbg-tex').textContent = String(renderer.info.memory.textures);
   if (splitScreen) {
     writeSplitHud(players[0]);
     writeSplitHud(players[1]);

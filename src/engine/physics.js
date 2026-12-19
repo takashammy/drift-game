@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import { CAR_PHYSICS_OVERRIDES, RENDER_CONFIG, SURFACES } from '../config/constants.js';
+import { computeEffectivePhysics, defaultProfile } from '../garage/garageStore.js';
 
 const GEARS = [3.42, 2.14, 1.55, 1.22, 1.0, 0.84];
 const REVERSE = 3.2;
 const IDLE_RPM = 900;
 const REDLINE = 7500;
 
-export function createVehicle(carId, tuning) {
-  const spec = CAR_PHYSICS_OVERRIDES[carId] || CAR_PHYSICS_OVERRIDES.impreza555;
+export function createVehicle(carId, tuning, profile) {
+  const base = CAR_PHYSICS_OVERRIDES[carId] || CAR_PHYSICS_OVERRIDES.impreza555;
+  const spec = computeEffectivePhysics(base, profile || defaultProfile(carId));
   return {
     spec,
     tuning: { ...tuning },
@@ -70,8 +72,10 @@ export function stepPhysics(vehicle, input, track, dt = 1 / RENDER_CONFIG.physic
   const handbrake = input.handbrake * spec.handbrakeForceN;
 
   const longLoad = THREE.MathUtils.clamp((input.brake - input.throttle) * 0.22 + input.handbrake * 0.12, -0.28, 0.34);
-  const frontGrip = surface.grip * (1 + longLoad);
-  const rearGrip = surface.grip * (1 - longLoad * 0.85) * (1 - input.handbrake * 0.55);
+  const gripScale = spec.gripScale || 1;
+  const brakeBias = THREE.MathUtils.clamp(tune.brakeBiasFront ?? 0.62, 0.45, 0.8);
+  const frontGrip = surface.grip * gripScale * (1 + longLoad) * (0.92 + brakeBias * 0.12);
+  const rearGrip = surface.grip * gripScale * (1 - longLoad * 0.85) * (1 - input.handbrake * 0.55) * (1.08 - brakeBias * 0.12);
 
   const rearBias = THREE.MathUtils.clamp(tune.centerDiffRearBias, 0.3, 1);
   const mr = spec.drivetrain === 'MR';
@@ -181,7 +185,7 @@ function computeDriveForce(vehicle, input, fwdSpeed) {
   vehicle.rpm = THREE.MathUtils.clamp(Math.abs(wheelOmega) * 9.55 + IDLE_RPM, IDLE_RPM, redline);
   const na = spec.drivetrain === 'FR' || spec.drivetrain === 'MR';
   const peakRpm = spec.drivetrain === 'MR' ? 6800 : na ? 6200 : 4200;
-  const torqueCurve = 1 - Math.abs(vehicle.rpm - peakRpm) / (na ? 11000 : 9000);
+  const torqueCurve = 1 - Math.abs(vehicle.rpm - peakRpm) / ((na ? 11000 : 9000) * (spec.revResponse || 1));
   const torque = spec.torqueNm * Math.max(0.35, torqueCurve) * input.throttle;
   const force = (torque * Math.abs(gearRatio) * vehicle.tuning.finalDrive) / spec.wheelRadius;
   if (vehicle.gear === 'R') return input.brake > 0.1 && fwdSpeed < 1.2 ? -force * 0.55 : 0;

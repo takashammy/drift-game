@@ -78,6 +78,15 @@ export const DEFAULT_TUNING = {
     brakeBiasFront: 0.56,
     finalDrive: 1.08,
   },
+  trackGrip: {
+    centerDiffRearBias: 0.62,
+    driftAssist: 0.12,
+    maxSteerDeg: 30,
+    rideHeightOffset: -0.03,
+    springStiffness: 1.28,
+    brakeBiasFront: 0.66,
+    finalDrive: 0.96,
+  },
 };
 
 export const CAR_PHYSICS_OVERRIDES = {
