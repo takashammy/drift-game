@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RENDER_CONFIG } from '../config/constants.js';
+import { disposeObject3D } from '../engine/dispose.js';
 
 function concreteTexture() {
   const canvas = document.createElement('canvas');
@@ -161,21 +162,5 @@ export function createGarageScene(renderer) {
 
 export function disposeCarRig(rig) {
   if (!rig?.root) return;
-  const geometries = new Set();
-  const materials = new Set();
-  const textures = new Set();
-  rig.root.traverse((obj) => {
-    if (obj.geometry) geometries.add(obj.geometry);
-    const list = Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : [];
-    for (const material of list) {
-      materials.add(material);
-      for (const value of Object.values(material)) {
-        if (value?.isTexture) textures.add(value);
-      }
-    }
-  });
-  geometries.forEach((geometry) => geometry.dispose());
-  materials.forEach((material) => material.dispose());
-  textures.forEach((texture) => texture.dispose());
-  rig.root.removeFromParent();
+  disposeObject3D(rig.root, { disposeTextures: true });
 }

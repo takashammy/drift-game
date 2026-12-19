@@ -22,6 +22,7 @@ import {
 } from './engine/physics.js';
 import { listCarIds, loadCar } from './cars/carFactory.js';
 import { createGarageScene, disposeCarRig } from './garage/garageScene.js';
+import { disposeObject3D } from './engine/dispose.js';
 import {
   computeEffectivePhysics,
   getProfile,
@@ -251,7 +252,8 @@ function toggleCarbon(player) {
 function spawnFor(slot, base) {
   if (slot === 1) return { ...base };
   if (track.sampleAtS && track.getProgress) {
-    const startS = track.getProgress({ x: base.x, z: base.z }).sMeters;
+    const progress = track.getProgress({ x: base.x, z: base.z });
+    const startS = progress.rawS ?? progress.sMeters;
     const behindS = startS - 9;
     if (behindS >= 0) {
       const sample = track.sampleAtS(behindS);
@@ -424,6 +426,7 @@ function nextCarId(carId) {
 
 function swapCar(player, carId) {
   scene.remove(player.carRig.root);
+  disposeObject3D(player.carRig.root);
   player.carId = carId;
   const profile = getProfile(carId);
   player.paintHex = profile.paintHex || null;
@@ -1311,6 +1314,7 @@ function refreshTireControls() {
 function refreshGhostForTrack() {
   if (ghostRig) {
     scene.remove(ghostRig.root);
+    disposeObject3D(ghostRig.root);
     ghostRig = null;
   }
   ghostRecord = track.getProgress ? loadGhost(track.stage?.id || trackId) : null;
@@ -1441,3 +1445,106 @@ function updateHud(dt) {
     writeSplitHud(players[1]);
   }
 }
+
+function qaInput(input = {}) {
+  return {
+    steer: Number(input.steer) || 0,
+    throttle: Number(input.throttle) || 0,
+    brake: Number(input.brake) || 0,
+    handbrake: Number(input.handbrake) || 0,
+    source: 'QA',
+  };
+}
+
+function installQaHook() {
+  const params = new URLSearchParams(window.location.search);
+  if (!params.has('qa') && !import.meta.env.DEV) return;
+  window.__RALLY_QA__ = {
+    stepPhysics(seconds, input = {}) {
+      const step = 1 / RENDER_CONFIG.physicsHz;
+      const steps = Math.max(0, Math.round(Number(seconds) / step));
+      const packet = qaInput(input);
+      const live = activePlayers();
+      for (let i = 0; i < steps; i += 1) {
+        for (const player of live) {
+          player.input = packet;
+          player.telemetry = stepPhysics(player.vehicle, player.input, track, step);
+          updatePlayerJuice(player, step);
+        }
+        updateStageHud(step);
+      }
+      for (const player of live) {
+        syncCar(player, step);
+        updateChaseCamera(player.cameraController, player.telemetry, step);
+      }
+      return this.getTelemetry();
+    },
+    getTelemetry() {
+      const player = players[0];
+      const progress = track.getProgress ? track.getProgress(player.vehicle.pos) : null;
+      return {
+        speedKmh: player.telemetry?.speedKmh ?? 0,
+        slipAngleDeg: player.telemetry?.slipAngleDeg ?? 0,
+        stageClock,
+        stageRunning,
+        stageFinished,
+        progress,
+        driftScore: player.driftScore?.totalScore ?? 0,
+        driftActive: player.driftScore?.activePoints ?? 0,
+        ghostSamples: ghostRecorder?.samples?.length ?? ghostRecorder?.frames?.length ?? 0,
+        trackId,
+        carId: player.carId,
+        yaw: player.vehicle.yaw,
+      };
+    },
+    getMemory() {
+      return {
+        geometries: renderer.info.memory.geometries,
+        textures: renderer.info.memory.textures,
+      };
+    },
+    switchTrack(nextId) {
+      switchTrack(nextId, true);
+      return this.getTelemetry();
+    },
+    swapCar(carId) {
+      swapCar(players[0], carId);
+      return this.getMemory();
+    },
+    driveStage(maxSeconds = 420) {
+      const step = 1 / RENDER_CONFIG.physicsHz;
+      const limit = Math.round(maxSeconds / step);
+      const player = players[0];
+      for (let i = 0; i < limit && !stageFinished; i += 1) {
+        const progress = track.getProgress(player.vehicle.pos);
+        const rawS = progress.rawS ?? progress.sMeters;
+        const look = track.sampleAtS ? track.sampleAtS(Math.min((track.samples?.at(-1)?.s ?? rawS + 14), rawS + 14)) : null;
+        let steer = 0;
+        if (look) {
+          const dx = look.pos.x - player.vehicle.pos.x;
+          const dz = look.pos.z - player.vehicle.pos.z;
+          const desired = Math.atan2(dx, dz);
+          let err = desired - player.vehicle.yaw;
+          while (err > Math.PI) err -= Math.PI * 2;
+          while (err < -Math.PI) err += Math.PI * 2;
+          steer = THREE.MathUtils.clamp(err * 1.6, -1, 1);
+        }
+        const speed = player.telemetry?.speedKmh ?? 0;
+        const packet = qaInput({
+          steer,
+          throttle: speed > 48 ? 0.25 : 1,
+          brake: speed > 64 || Math.abs(steer) > 0.72 ? 0.28 : 0,
+        });
+        player.input = packet;
+        player.telemetry = stepPhysics(player.vehicle, player.input, track, step);
+        updatePlayerJuice(player, step);
+        updateStageHud(step);
+      }
+      syncCar(player, step);
+      updateChaseCamera(player.cameraController, player.telemetry, step);
+      return this.getTelemetry();
+    },
+  };
+}
+
+installQaHook();

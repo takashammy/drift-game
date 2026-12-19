@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { disposeObject3D } from '../engine/dispose.js';
 import { buildPacenotes, nextCornerFrom } from './pacenotes.js';
 import {
   buildCedarsAndValley,
@@ -56,6 +57,7 @@ export function loadStage(stage) {
   addBiomeProps(group, samples, stage);
 
   const start = samples[Math.min(2, samples.length - 1)];
+  const startS = start.s;
   const spawns = {
     start: { x: start.x, z: start.z, yaw: start.heading },
     skidpad: { x: start.x, z: start.z, yaw: start.heading },
@@ -66,7 +68,7 @@ export function loadStage(stage) {
     slalom: { x: start.x, z: start.z, yaw: start.heading },
   };
 
-  const finishLineS = stage.loop ? totalLength : Math.max(0, totalLength - 6);
+  const finishLineS = stage.loop ? Math.max(1, totalLength - startS) : Math.max(1, totalLength - 6 - startS);
 
   function nearest(x, z) {
     return nearestSample(samples, grid, x, z);
@@ -133,29 +135,32 @@ export function loadStage(stage) {
     return { hit: true, impulse };
   }
 
+  function shiftNote(note) {
+    if (!note) return note;
+    return {
+      ...note,
+      sMeters: Math.max(0, note.sMeters - startS),
+      turnInS: note.turnInS == null ? undefined : Math.max(0, note.turnInS - startS),
+    };
+  }
+
   function getProgress(pos) {
     const hit = nearest(pos.x, pos.z);
     const next = nextCornerFrom(pacenotes, hit.sample.s);
+    const sMeters = Math.max(0, hit.sample.s - startS);
     return {
-      sMeters: hit.sample.s,
-      totalLength,
-      progress01: totalLength > 0 ? hit.sample.s / totalLength : 0,
+      sMeters,
+      rawS: hit.sample.s,
+      totalLength: finishLineS,
+      progress01: finishLineS > 0 ? THREE.MathUtils.clamp(sMeters / finishLineS, 0, 1) : 0,
       lateralOffset: hit.lateral,
       headingYaw: hit.sample.heading,
-      nextCorner: next,
+      nextCorner: shiftNote(next),
     };
   }
 
   function dispose() {
-    group.traverse((obj) => {
-      if (obj.geometry) obj.geometry.dispose();
-      const mats = obj.material ? (Array.isArray(obj.material) ? obj.material : [obj.material]) : [];
-      mats.forEach((mat) => {
-        mat.map?.dispose?.();
-        mat.emissiveMap?.dispose?.();
-        mat.dispose?.();
-      });
-    });
+    disposeObject3D(group, { disposeTextures: true });
   }
 
   return {
@@ -433,7 +438,9 @@ function addRetainingWalls(group, samples, stage) {
   samples.forEach((sample, index) => {
     if (index % 2 !== 0) return;
     const side = sample.gutterSide ? -sample.gutterSide : -1;
-    walls.push(poseAt(sample, side * (half + 1.35), 0, alongRoadYaw(sample.heading)));
+    const gutterOuter = half + GUTTER_WIDTH;
+    const wallHalfDepth = 1.6;
+    walls.push(poseAt(sample, side * (gutterOuter + 1.4 + wallHalfDepth), 0, alongRoadYaw(sample.heading)));
   });
   group.add(instanceProp(buildRetainingWall(mats), walls, 'RetainingWalls'));
 }

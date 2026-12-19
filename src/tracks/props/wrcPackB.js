@@ -349,7 +349,9 @@ function buildMossyBoulders(mats) {
   grp.name = 'Prop_MossyBouldersAndBerm';
 
   const makeRock = (radius, sx, sy, sz, seedOff) => {
-    const geo = new THREE.DodecahedronGeometry(radius, 0).toNonIndexed();
+    const dodeca = new THREE.DodecahedronGeometry(radius, 0);
+    const geo = dodeca.index ? dodeca.toNonIndexed() : dodeca.clone();
+    dodeca.dispose();
     const pos = geo.attributes.position;
     const v = new THREE.Vector3();
     // Deterministic faceted granite perturbation

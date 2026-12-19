@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { disposeObject3D } from '../engine/dispose.js';
 import * as impreza555 from './models/impreza555.js';
 import * as evoVI from './models/evoVI.js';
 import * as ae86Trueno from './models/ae86Trueno.js';
@@ -28,6 +29,9 @@ export function loadCar(carId) {
   forwardOptional(rig, 'setCaliperMode');
   const originalSetTireSetup = rig.setTireSetup;
   rig.setTireSetup = (type) => {
+    rig.wheelRig?.sideGroups?.forEach((mount) => {
+      [...mount.children].forEach((child) => disposeObject3D(child, { disposeTextures: false, disposeMaterials: false }));
+    });
     originalSetTireSetup(type);
     optimizeWheels(rig);
     rebuildWheelInstances(rig);
@@ -376,7 +380,7 @@ function prepareGeometry(mesh, root) {
 }
 
 function prepareGeometryFrom(source, worldMatrix, root) {
-  const geo = source.index ? source.toNonIndexed() : source.clone();
+  const geo = source.index ? source.toNonIndexed() : source.clone(); // guarded: indexed sources only
   if (!geo.getAttribute('position')) {
     geo.dispose();
     return null;

@@ -1113,7 +1113,7 @@ function buildTougeStage(trackDef, sharedTex) {
     const tier3 = new THREE.ConeGeometry(1.4, 3.8, 7); tier3.translate(0, 10.6, 0);
 
     const mergeGeos = (geos) => {
-      const nonIdx = geos.map((g) => g.toNonIndexed());
+      const nonIdx = geos.map((g) => (g.index ? g.toNonIndexed() : g.clone()));
       let totalV = 0; nonIdx.forEach((g) => { totalV += g.attributes.position.count; });
       const pos = new Float32Array(totalV * 3), nrm = new Float32Array(totalV * 3);
       let off = 0;
@@ -1286,13 +1286,29 @@ function buildTougeStage(trackDef, sharedTex) {
     return { hit: false, impulse: 0 };
   }
 
+  const startS = sStart.s;
+  const stageSpan = Math.max(1, (totalLength - 36) - startS);
+
+  function shiftNote(note) {
+    if (!note) return note;
+    return {
+      ...note,
+      sMeters: Math.max(0, note.sMeters - startS),
+      turnInS: note.turnInS == null ? undefined : Math.max(0, note.turnInS - startS),
+    };
+  }
+
   function getProgress(pos) {
     const { sample } = findNearestSample(pos.x, pos.z, 2);
     const lat = (pos.x - sample.pos.x) * sample.left.x + (pos.z - sample.pos.z) * sample.left.z;
     const nextCorner = pacenotes.find((p) => p.sMeters > sample.s - 25) || pacenotes[pacenotes.length - 1];
+    const sMeters = Math.max(0, sample.s - startS);
     return {
-      sMeters: sample.s, totalLength, progress01: THREE.MathUtils.clamp(sample.s / totalLength, 0, 1),
-      lateralOffset: lat, headingYaw: sample.yaw, nextCorner
+      sMeters,
+      rawS: sample.s,
+      totalLength: stageSpan,
+      progress01: THREE.MathUtils.clamp(sMeters / stageSpan, 0, 1),
+      lateralOffset: lat, headingYaw: sample.yaw, nextCorner: shiftNote(nextCorner)
     };
   }
 
@@ -1326,7 +1342,7 @@ function buildTougeStage(trackDef, sharedTex) {
   }
 
   return {
-    group, samples, totalLength, finishLineS: totalLength - 36, pacenotes,
+    group, samples, totalLength, finishLineS: stageSpan, startS, pacenotes,
     elevDrop: projected.elevDrop, minEle: projected.minEle, maxEle: projected.maxEle,
     bounds: { minX, maxX, minZ, maxZ },
     terrainCullPct,

@@ -542,7 +542,9 @@ function buildIceCliffGallery(mats) {
 
   // Faceted limestone cliff block with vertex-colored snow shelves
   const makeCliffChunk = (w, h, d, seedOff) => {
-    const g = new THREE.BoxGeometry(w, h, d, 4, 4, 3).toNonIndexed();
+    const box = new THREE.BoxGeometry(w, h, d, 4, 4, 3);
+    const g = box.index ? box.toNonIndexed() : box.clone();
+    box.dispose();
     const pos = g.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const vx = pos.getX(i), vy = pos.getY(i), vz = pos.getZ(i);

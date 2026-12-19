@@ -20,12 +20,13 @@ export function createBattleState() {
 
 export function battleSpawns(leadSlot, base, track) {
   if (track?.sampleAtS && track.getProgress && track.totalLength) {
-    const startS = track.getProgress({ x: base.x, z: base.z }).sMeters;
+    const progress = track.getProgress({ x: base.x, z: base.z });
+    const startS = progress.rawS ?? progress.sMeters;
     let leadS = startS;
     let chaseS = startS - 9;
     if (chaseS < 0) {
       chaseS = 0;
-      leadS = Math.min(track.totalLength - 1, startS + 9);
+      leadS = Math.min((track.samples?.at(-1)?.s ?? track.totalLength) - 1, startS + 9);
     }
     const leadAt = track.sampleAtS(leadS);
     const chaseAt = track.sampleAtS(chaseS);
