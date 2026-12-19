@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as impreza555 from './models/impreza555.js';
 import * as evoVI from './models/evoVI.js';
+import * as ae86Trueno from './models/ae86Trueno.js';
 
-const CARS = { impreza555, evoVI };
-const TOGGLE_GROUP = /^(wingGrpA|wingWRC97|wingBiplane|wingLow|lightPodGroup)$/;
+const CARS = { impreza555, evoVI, ae86Trueno };
+const TOGGLE_GROUP = /^(wingGrpA|wingWRC97|wingBiplane|wingLow|lightPodGroup|wingOemLip|wingTrdDucktail|PopUpHeadlight_Left|PopUpHeadlight_Right|CibieFogLights)$/;
 
 export function loadCar(carId) {
   const mod = CARS[carId];
@@ -12,9 +13,14 @@ export function loadCar(carId) {
   const rig = mod.buildCar();
   rig.carId = carId;
   rig.specs = mod.CAR_SPECS;
+  tagHiddenSpoilers(rig);
   rig.spinWheels = (deltaDistMeters) => spinWheels(rig, deltaDistMeters);
   rig.updateDrawInstances = () => updateDrawInstances(rig);
   rig.setNightBeams = (on) => setNightBeams(rig, on);
+  forwardOptional(rig, 'setHeadlightMode');
+  forwardOptional(rig, 'setCarbonHood');
+  forwardOptional(rig, 'updatePopUps');
+  forwardOptional(rig, 'setBodyColor');
   const originalSetTireSetup = rig.setTireSetup;
   rig.setTireSetup = (type) => {
     originalSetTireSetup(type);
@@ -27,6 +33,17 @@ export function loadCar(carId) {
     ownVertexMaterials(rig);
   };
   return rig;
+}
+
+function forwardOptional(rig, name) {
+  if (typeof rig[name] === 'function') return;
+  rig[name] = undefined;
+}
+
+function tagHiddenSpoilers(rig) {
+  const hidden = rig.chassisGroup.children.filter((child) => child.isGroup && !child.name && child.visible === false);
+  if (hidden[0] && !hidden[0].name) hidden[0].name = 'wingOemLip';
+  if (hidden[1] && !hidden[1].name) hidden[1].name = 'wingTrdDucktail';
 }
 
 function ownVertexMaterials(rig) {

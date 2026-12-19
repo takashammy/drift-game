@@ -115,6 +115,26 @@ export const CAR_PHYSICS_OVERRIDES = {
     handbrakeForceN: 8000,
     dragCoeff: 0.35,
   },
+  ae86Trueno: {
+    id: 'ae86Trueno',
+    massKg: 940,
+    yawInertia: 1480,
+    wheelbase: 2.4,
+    trackFront: 1.396,
+    trackRear: 1.39,
+    cgHeight: 0.44,
+    wheelRadius: 0.296,
+    powerHp: 150,
+    torqueNm: 149,
+    drivetrain: 'FR',
+    centerDiffRearBias: 1.0,
+    maxSteerDeg: 40,
+    redlineRpm: 8500,
+    shiftUpRpm: 7800,
+    brakeForceN: 9800,
+    handbrakeForceN: 7200,
+    dragCoeff: 0.36,
+  },
 };
 
 export const INPUT_LIMITS = {

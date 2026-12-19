@@ -79,13 +79,24 @@ export function stepPhysics(vehicle, input, track, dt = 1 / RENDER_CONFIG.physic
   const fyRear = pacejka(slipRear, rearGrip, surface) * spec.massKg * 4.6;
 
   const rearBias = THREE.MathUtils.clamp(tune.centerDiffRearBias, 0.3, 1);
+  const fr = rearBias >= 0.95;
+  const rearGripDrive = fr && input.throttle > 0.28
+    ? rearGrip * THREE.MathUtils.lerp(1, 0.84, Math.min(1, input.throttle))
+    : rearGrip;
+  const fyRearDrive = fr
+    ? pacejka(slipRear, rearGripDrive, surface) * spec.massKg * 4.6
+    : fyRear;
+  const yawGain = fr ? 0.32 : 0.18;
   const yawTorque =
     fyFront * spec.wheelbase * 0.5 -
-    fyRear * spec.wheelbase * 0.5 +
-    driveForce * (rearBias - 0.5) * 0.18 * Math.sign(steerRad || 1);
+    fyRearDrive * spec.wheelbase * 0.5 +
+    driveForce * (rearBias - 0.5) * yawGain * Math.sign(steerRad || 1);
 
   vehicle.yawRate += (yawTorque / spec.yawInertia) * dt;
-  vehicle.yawRate *= 1 - Math.min(0.28, 1.8 * dt);
+  const counterSteer = fr && Math.sign(steerRad) !== 0 && Math.sign(steerRad) !== Math.sign(slipRear || steerRad);
+  const yawDamp = fr ? (counterSteer ? 1.15 : 1.55) : 1.8;
+  const yawDampCap = fr ? (counterSteer ? 0.2 : 0.24) : 0.28;
+  vehicle.yawRate *= 1 - Math.min(yawDampCap, yawDamp * dt);
 
   const assist = tune.driftAssist || 0;
   const slipAngle = Math.atan2(latSpeed, Math.max(1.5, Math.abs(fwdSpeed)));
@@ -102,7 +113,7 @@ export function stepPhysics(vehicle, input, track, dt = 1 / RENDER_CONFIG.physic
   const drag = surface.drag * fwdSpeed * Math.abs(fwdSpeed) * spec.massKg;
   const longForce = driveForce - brakeForce - Math.sign(fwdSpeed || 0) * handbrake * 0.35 - rolling - drag;
   fwdSpeed += (longForce / spec.massKg) * dt;
-  latSpeed += ((fyFront + fyRear) / spec.massKg) * dt;
+  latSpeed += ((fyFront + fyRearDrive) / spec.massKg) * dt;
   latSpeed *= 1 - Math.min(0.35, surface.grip * 1.6 * dt);
 
   if (surfInfo.surfaceId === 'gutter' && Math.abs(fwdSpeed) * 3.6 > (surface.hookMinKmh || 25)) {
@@ -163,8 +174,10 @@ function computeDriveForce(vehicle, input, fwdSpeed) {
   const spec = vehicle.spec;
   const gearRatio = vehicle.gear === 'R' ? -REVERSE : GEARS[vehicle.gear - 1];
   const wheelOmega = (fwdSpeed / spec.wheelRadius) * gearRatio * vehicle.tuning.finalDrive;
-  vehicle.rpm = THREE.MathUtils.clamp(Math.abs(wheelOmega) * 9.55 + IDLE_RPM, IDLE_RPM, REDLINE);
-  const torqueCurve = 1 - Math.abs(vehicle.rpm - 4200) / 9000;
+  const redline = spec.redlineRpm || REDLINE;
+  vehicle.rpm = THREE.MathUtils.clamp(Math.abs(wheelOmega) * 9.55 + IDLE_RPM, IDLE_RPM, redline);
+  const peakRpm = spec.drivetrain === 'FR' ? 6200 : 4200;
+  const torqueCurve = 1 - Math.abs(vehicle.rpm - peakRpm) / (spec.drivetrain === 'FR' ? 11000 : 9000);
   const torque = spec.torqueNm * Math.max(0.35, torqueCurve) * input.throttle;
   const force = (torque * Math.abs(gearRatio) * vehicle.tuning.finalDrive) / spec.wheelRadius;
   if (vehicle.gear === 'R') return input.brake > 0.1 && fwdSpeed < 1.2 ? -force * 0.55 : 0;
@@ -178,12 +191,14 @@ function updateGearbox(vehicle, input, fwdSpeed, dt) {
   }
   if (vehicle.gear === 'R' && input.throttle > 0.2 && fwdSpeed >= 0) vehicle.gear = 1;
   if (vehicle.gear === 'R') return;
-  if (vehicle.rpm > 6800 && vehicle.gear < 6) {
+  const redline = vehicle.spec.redlineRpm || REDLINE;
+  const shiftUp = vehicle.spec.shiftUpRpm || 6800;
+  if (vehicle.rpm > shiftUp && vehicle.gear < 6) {
     vehicle.gear += 1;
     vehicle.rpm *= 0.72;
   } else if (vehicle.rpm < 2400 && vehicle.gear > 1) {
     vehicle.gear -= 1;
-    vehicle.rpm = Math.min(REDLINE, vehicle.rpm * 1.28);
+    vehicle.rpm = Math.min(redline, vehicle.rpm * 1.28);
   }
   void dt;
 }

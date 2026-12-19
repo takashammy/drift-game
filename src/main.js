@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { cloneTuning, RENDER_CONFIG } from './config/constants.js';
+import { CAR_PHYSICS_OVERRIDES, cloneTuning, RENDER_CONFIG } from './config/constants.js';
 import {
   applyLightingMode,
   createDefaultViews,
@@ -54,6 +54,7 @@ const rtcHost = createRtcHost({
 applyPlayerVisuals(players[0]);
 fillCarSelect(1, players[0].carId);
 fillCarSelect(2, players[1].carId);
+syncTuningPanel(players[0].tuning);
 setSplitScreen(false);
 
 const clock = new THREE.Clock();
@@ -69,7 +70,7 @@ function createPlayer(slot, carId) {
   const carRig = loadCar(carId);
   scene.add(carRig.root);
   carRig.optimizeStaticChassis();
-  const tuning = cloneTuning('rally');
+  const tuning = tuningForCar(carId, 'rally');
   const vehicle = createVehicle(carId, tuning);
   resetVehicle(vehicle, spawnFor(slot, track.spawns.skidpad));
   const player = {
@@ -84,6 +85,9 @@ function createPlayer(slot, carId) {
     livery: 'rally',
     tires: 'gravel',
     lightPod: true,
+    preset: 'rally',
+    headlightMode: 'up',
+    carbonHood: false,
     prevGear: 1,
     prevGutter: false,
     prevAirborne: false,
@@ -96,6 +100,62 @@ function createPlayer(slot, carId) {
 
 function activePlayers() {
   return splitScreen ? players : [players[0]];
+}
+
+function carLabel(id) {
+  return {
+    impreza555: 'Impreza 555',
+    evoVI: 'Lancer Evo VI',
+    ae86Trueno: 'AE86 Trueno',
+    rx7FD3S: 'RX-7 FD3S',
+  }[id] || id;
+}
+
+function tuningForCar(carId, presetName) {
+  const tuning = cloneTuning(presetName);
+  const spec = CAR_PHYSICS_OVERRIDES[carId];
+  if (!spec) return tuning;
+  if (spec.centerDiffRearBias != null) tuning.centerDiffRearBias = spec.centerDiffRearBias;
+  if (spec.maxSteerDeg != null && (spec.centerDiffRearBias ?? 0) >= 0.95) tuning.maxSteerDeg = spec.maxSteerDeg;
+  if ((spec.centerDiffRearBias ?? 0) >= 0.95) tuning.driftAssist = Math.max(tuning.driftAssist, 0.46);
+  return tuning;
+}
+
+function syncTuningPanel(tuning) {
+  document.getElementById('tune-bias').value = tuning.centerDiffRearBias;
+  document.getElementById('tune-assist').value = tuning.driftAssist;
+  document.getElementById('tune-steer').value = tuning.maxSteerDeg;
+  document.getElementById('tune-ride').value = tuning.rideHeightOffset;
+  document.getElementById('val-bias').textContent = Number(tuning.centerDiffRearBias).toFixed(2);
+  document.getElementById('val-assist').textContent = Number(tuning.driftAssist).toFixed(2);
+  document.getElementById('val-steer').textContent = String(tuning.maxSteerDeg);
+  document.getElementById('val-ride').textContent = Number(tuning.rideHeightOffset).toFixed(2);
+}
+
+function refreshPopupControls() {
+  for (const player of players) {
+    const row = document.getElementById(player.slot === 1 ? 'p1-popup' : 'p2-popup');
+    if (!row) continue;
+    const supported = typeof player.carRig.setHeadlightMode === 'function';
+    const show = supported && (player.slot === 1 || splitScreen);
+    row.hidden = !show;
+    row.querySelectorAll('[data-popup]').forEach((button) => {
+      button.classList.toggle('active', button.dataset.popup === (player.headlightMode || 'up'));
+    });
+    const carbon = document.getElementById(player.slot === 1 ? 'p1-carbon' : 'p2-carbon');
+    if (carbon) {
+      carbon.hidden = typeof player.carRig.setCarbonHood !== 'function';
+      carbon.classList.toggle('active', !!player.carbonHood);
+      carbon.textContent = player.carbonHood ? 'Carbon Hood On' : 'Carbon Hood';
+    }
+  }
+}
+
+function toggleCarbon(player) {
+  if (!player.carRig.setCarbonHood) return;
+  player.carbonHood = !player.carbonHood;
+  player.carRig.setCarbonHood(player.carbonHood);
+  refreshPopupControls();
 }
 
 function spawnFor(slot, base) {
@@ -157,6 +217,7 @@ function syncCar(player, dt) {
   carRig.setBrakes(input.brake > 0.1 || input.handbrake > 0.1);
   carRig.spinWheels(telemetry.forwardSpeedMs * dt);
   carRig.updateDrawInstances();
+  carRig.updatePopUps?.(dt);
 }
 
 function handleHotkeys() {
@@ -166,9 +227,12 @@ function handleHotkeys() {
     night = !night;
     applyLightingMode(scene, renderer, lights, night);
     for (const player of players) {
-      player.carRig.setHeadlights(true);
+      if (night && player.carRig.setHeadlightMode) player.carRig.setHeadlightMode('up');
+      else player.carRig.setHeadlights(true);
       player.carRig.setNightBeams(night);
+      player.headlightMode = night && player.carRig.setHeadlightMode ? 'up' : player.headlightMode;
     }
+    refreshPopupControls();
   }
   if (consumeKey('KeyH')) document.getElementById('debug-hud').classList.toggle('visible');
   if (consumeKey('KeyC')) {
@@ -213,6 +277,7 @@ function swapCar(player, carId) {
   player.carRig = loadCar(carId);
   scene.add(player.carRig.root);
   player.carRig.optimizeStaticChassis();
+  player.tuning = tuningForCar(carId, player.preset || 'rally');
   player.vehicle = createVehicle(carId, player.tuning);
   resetVehicle(player.vehicle, spawnFor(player.slot, track.spawns[spawnName]));
   player.telemetry = stepPhysics(player.vehicle, player.input, track, 0);
@@ -220,15 +285,24 @@ function swapCar(player, carId) {
   player.carRig.root.visible = player.slot === 1 || splitScreen;
   const select = document.getElementById(player.slot === 1 ? 'p1-car' : 'p2-car');
   if (select) select.value = carId;
+  syncTuningPanel(players[0].tuning);
+  refreshPopupControls();
 }
 
 function applyPlayerVisuals(player) {
   player.carRig.setLivery(player.livery);
   player.carRig.setTireSetup(player.tires);
   player.carRig.setLightPod(player.lightPod);
-  player.carRig.setHeadlights(true);
+  if (player.carRig.setHeadlightMode) {
+    player.headlightMode = player.headlightMode || 'up';
+    player.carRig.setHeadlightMode(player.headlightMode);
+  } else {
+    player.carRig.setHeadlights(true);
+  }
+  if (player.carRig.setCarbonHood) player.carRig.setCarbonHood(!!player.carbonHood);
   player.carRig.setRideHeight(player.tuning.rideHeightOffset);
   player.carRig.setNightBeams(night);
+  refreshPopupControls();
 }
 
 function resetPlayers(name) {
@@ -256,6 +330,7 @@ function setSplitScreen(on) {
   document.getElementById('hud-p2').style.display = on ? 'block' : 'none';
   document.getElementById('split-divider').style.display = on ? 'block' : 'none';
   document.body.classList.toggle('split-mode', on);
+  refreshPopupControls();
   if (!on) {
     setRigOpacity(players[0].carRig, 1);
     setRigOpacity(players[1].carRig, 1);
@@ -319,7 +394,7 @@ function fillCarSelect(slot, carId) {
     for (const id of carIds) {
       const option = document.createElement('option');
       option.value = id;
-      option.textContent = id;
+      option.textContent = carLabel(id);
       select.appendChild(option);
     }
   }
@@ -357,7 +432,7 @@ function writeSplitHud(player) {
   document.getElementById(`${prefix}-speed`).textContent = String(Math.round(telemetry.speedKmh));
   document.getElementById(`${prefix}-gear`).textContent = String(telemetry.gear);
   document.getElementById(`${prefix}-rpm`).textContent = String(Math.round(telemetry.rpm));
-  document.getElementById(`${prefix}-rpm-fill`).style.width = `${Math.min(100, (telemetry.rpm / 7500) * 100)}%`;
+  document.getElementById(`${prefix}-rpm-fill`).style.width = `${Math.min(100, (telemetry.rpm / (player.vehicle.spec.redlineRpm || 7500)) * 100)}%`;
   document.getElementById(`${prefix}-surface`).textContent = telemetry.surfaceId;
   document.getElementById(`${prefix}-drift`).textContent = `drift ${telemetry.slipAngleDeg.toFixed(0)}°`;
   document.getElementById(`${prefix}-source`).textContent = sourceBadge(player);
@@ -414,6 +489,17 @@ function bindUi() {
   document.getElementById('p2-car').addEventListener('change', (event) => swapCar(players[1], event.target.value));
   document.getElementById('p1-livery').addEventListener('click', () => toggleLivery(players[0], 'p1-livery'));
   document.getElementById('p2-livery').addEventListener('click', () => toggleLivery(players[1], 'p2-livery'));
+  document.querySelectorAll('[data-popup]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const player = players[Number(button.dataset.slot) - 1];
+      if (!player.carRig.setHeadlightMode) return;
+      player.headlightMode = button.dataset.popup;
+      player.carRig.setHeadlightMode(player.headlightMode);
+      refreshPopupControls();
+    });
+  });
+  document.getElementById('p1-carbon').addEventListener('click', () => toggleCarbon(players[0]));
+  document.getElementById('p2-carbon').addEventListener('click', () => toggleCarbon(players[1]));
   document.querySelectorAll('#mode-menu button').forEach((button) => {
     button.addEventListener('click', () => beginMode(button.dataset.mode));
   });
@@ -455,18 +541,12 @@ function toggleLivery(player, buttonId) {
 function applyPreset(name) {
   const preset = cloneTuning(name);
   for (const player of players) {
-    player.tuning = { ...preset };
+    player.preset = name;
+    player.tuning = tuningForCar(player.carId, name);
     setVehicleTuning(player.vehicle, player.tuning);
     player.carRig.setRideHeight(player.tuning.rideHeightOffset);
   }
-  document.getElementById('tune-bias').value = preset.centerDiffRearBias;
-  document.getElementById('tune-assist').value = preset.driftAssist;
-  document.getElementById('tune-steer').value = preset.maxSteerDeg;
-  document.getElementById('tune-ride').value = preset.rideHeightOffset;
-  document.getElementById('val-bias').textContent = preset.centerDiffRearBias.toFixed(2);
-  document.getElementById('val-assist').textContent = preset.driftAssist.toFixed(2);
-  document.getElementById('val-steer').textContent = String(preset.maxSteerDeg);
-  document.getElementById('val-ride').textContent = preset.rideHeightOffset.toFixed(2);
+  syncTuningPanel(players[0].tuning);
 }
 
 function updateHud(dt) {
@@ -481,7 +561,7 @@ function updateHud(dt) {
   document.getElementById('hud-speed').textContent = String(Math.round(telemetry.speedKmh));
   document.getElementById('hud-gear').textContent = String(telemetry.gear);
   document.getElementById('hud-rpm').textContent = String(Math.round(telemetry.rpm));
-  document.getElementById('hud-rpm-fill').style.width = `${Math.min(100, (telemetry.rpm / 7500) * 100)}%`;
+  document.getElementById('hud-rpm-fill').style.width = `${Math.min(100, (telemetry.rpm / (players[0].vehicle.spec.redlineRpm || 7500)) * 100)}%`;
   document.getElementById('hud-surface').textContent = telemetry.surfaceId;
   document.getElementById('hud-drift').textContent = `drift ${telemetry.slipAngleDeg.toFixed(0)}°`;
   document.getElementById('gutter-hook').classList.toggle('active', telemetry.gutterHooked);

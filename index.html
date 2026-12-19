@@ -102,7 +102,19 @@
       border: 1px solid var(--hud-line);
       font-size: 12px;
     }
-    .slot-pick select, .slot-pick button {
+    .slot-pick[hidden], .popup-row[hidden] { display: none; }
+    .popup-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      padding: 6px;
+      border-radius: 8px;
+      background: var(--hud-bg);
+      border: 1px solid var(--hud-line);
+      font-size: 12px;
+    }
+    .popup-row button.active { background: #f5c542; color: #111; }
+    .slot-pick select, .slot-pick button, .popup-row button {
       pointer-events: auto;
       border: 0;
       border-radius: 6px;
@@ -305,10 +317,24 @@
       <select id="p1-car"></select>
       <button id="p1-livery" type="button">Rally</button>
     </div>
+    <div class="popup-row" id="p1-popup" hidden>
+      <span>P1 Pop-Ups</span>
+      <button type="button" data-slot="1" data-popup="up">Up</button>
+      <button type="button" data-slot="1" data-popup="sleepy">Sleepy</button>
+      <button type="button" data-slot="1" data-popup="down">Down</button>
+      <button id="p1-carbon" type="button">Carbon Hood</button>
+    </div>
     <div class="slot-pick" id="p2-pick">
       <span>P2</span>
       <select id="p2-car"></select>
       <button id="p2-livery" type="button">Rally</button>
+    </div>
+    <div class="popup-row" id="p2-popup" hidden>
+      <span>P2 Pop-Ups</span>
+      <button type="button" data-slot="2" data-popup="up">Up</button>
+      <button type="button" data-slot="2" data-popup="sleepy">Sleepy</button>
+      <button type="button" data-slot="2" data-popup="down">Down</button>
+      <button id="p2-carbon" type="button">Carbon Hood</button>
     </div>
   </div>
   <div id="split-divider"></div>
@@ -378,7 +404,7 @@
     <div class="tuning-body">
       <h2>Chassis Setup</h2>
       <label>Center diff rear bias <span id="val-bias">0.55</span>
-        <input id="tune-bias" type="range" min="0.30" max="0.90" step="0.01" value="0.55" />
+        <input id="tune-bias" type="range" min="0.30" max="1.00" step="0.01" value="0.55" />
       </label>
       <label>Drift assist <span id="val-assist">0.32</span>
         <input id="tune-assist" type="range" min="0" max="1" step="0.01" value="0.32" />
