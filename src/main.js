@@ -211,6 +211,7 @@ function refreshPopupControls() {
     });
     refreshPaintControls(player);
     refreshCaymanControls();
+    refreshTireControls();
     const carbon = document.getElementById(player.slot === 1 ? 'p1-carbon' : 'p2-carbon');
     if (carbon) {
       carbon.hidden = typeof player.carRig.setCarbonHood !== 'function';
@@ -400,6 +401,7 @@ function handleHotkeys() {
       player.tires = player.tires === 'gravel' ? 'tarmac' : player.tires === 'tarmac' ? 'snow' : 'gravel';
       player.carRig.setTireSetup(player.tires);
     }
+    refreshTireControls();
   }
   if (consumeKey('KeyP')) {
     for (const player of activePlayers()) {
@@ -527,7 +529,15 @@ function switchTrack(nextId, force = false) {
   refreshGhostForTrack();
   const select = document.getElementById('track-select');
   if (select) select.value = trackId;
+  if (nextId !== 'gpx_import') clearGpxStatus();
   refreshPopupControls();
+}
+
+function clearGpxStatus() {
+  const status = document.getElementById('gpx-status');
+  if (!status) return;
+  status.hidden = true;
+  status.textContent = '';
 }
 
 function updateStageHud(dt) {
@@ -536,6 +546,12 @@ function updateStageHud(dt) {
   const finish = document.getElementById('finish-banner');
   if (!pill || !note || !finish) return;
   const pointToPoint = !!track.getProgress && track.stage && !track.stage.loop;
+  if (garageOpen) {
+    pill.hidden = true;
+    note.hidden = true;
+    finish.hidden = true;
+    return;
+  }
   pill.hidden = !pointToPoint;
   note.hidden = true;
   if (!pointToPoint) {
@@ -611,11 +627,12 @@ function setSplitScreen(on) {
   const button = document.getElementById('split-toggle');
   button.textContent = on ? '2P Split' : '1P';
   button.classList.toggle('active', on);
-  document.getElementById('hud').style.display = on ? 'none' : '';
-  document.getElementById('hud-p1').style.display = on ? 'block' : 'none';
-  document.getElementById('hud-p2').style.display = on ? 'block' : 'none';
-  document.getElementById('split-divider').style.display = on ? 'block' : 'none';
+  document.getElementById('hud').style.display = on || garageOpen ? 'none' : '';
+  document.getElementById('hud-p1').style.display = on && !garageOpen ? 'block' : 'none';
+  document.getElementById('hud-p2').style.display = on && !garageOpen ? 'block' : 'none';
+  document.getElementById('split-divider').style.display = on && !garageOpen ? 'block' : 'none';
   document.body.classList.toggle('split-mode', on);
+  document.getElementById('tuning-panel').classList.toggle('collapsed', on);
   refreshPopupControls();
   if (!on) {
     setRigOpacity(players[0].carRig, 1);
@@ -689,7 +706,14 @@ function fillCarSelect(slot, carId) {
 }
 
 function layoutSplitHud() {
-  if (!splitScreen) return;
+  if (!splitScreen) {
+    const p2Controls = document.getElementById('p2-controls');
+    if (p2Controls) {
+      p2Controls.style.top = '';
+      p2Controls.style.left = '';
+    }
+    return;
+  }
   const rect = renderer.domElement.getBoundingClientRect();
   const divider = document.getElementById('split-divider');
   divider.style.left = `${rect.left}px`;
@@ -697,13 +721,18 @@ function layoutSplitHud() {
   divider.style.top = `${rect.top + rect.height / 2 - 1}px`;
   const p1 = document.getElementById('hud-p1');
   const p2 = document.getElementById('hud-p2');
-  p1.style.top = `${rect.top + 12}px`;
-  p1.style.right = `${window.innerWidth - rect.right + 12}px`;
-  p1.style.left = 'auto';
-  p2.style.bottom = `${window.innerHeight - rect.bottom + 12}px`;
-  p2.style.right = `${window.innerWidth - rect.right + 12}px`;
-  p2.style.left = 'auto';
+  p1.style.top = `${rect.top + 56}px`;
+  p1.style.left = `${rect.left + 334}px`;
+  p1.style.right = 'auto';
   p2.style.top = 'auto';
+  p2.style.left = 'auto';
+  p2.style.right = `${window.innerWidth - rect.right + 12}px`;
+  p2.style.bottom = `${window.innerHeight - rect.bottom + 12}px`;
+  const p2Controls = document.getElementById('p2-controls');
+  if (p2Controls) {
+    p2Controls.style.top = `${rect.top + rect.height / 2 + 10}px`;
+    p2Controls.style.left = `${Math.max(12, rect.left + 12)}px`;
+  }
 }
 
 function sourceBadge(player) {
@@ -854,12 +883,35 @@ function showGarageCar() {
 function setGarageOpen(on) {
   garageOpen = on;
   garage.setActive(on);
+  document.body.classList.toggle('garage-mode', on);
   document.getElementById('garage-panel').hidden = !on;
   document.getElementById('garage-toggle').classList.toggle('active', on);
   document.getElementById('slot-menu').style.display = on ? 'none' : '';
   document.getElementById('tuning-panel').style.display = on ? 'none' : '';
   document.getElementById('hud').style.display = on || splitScreen ? 'none' : '';
   document.getElementById('garage-p2-tab').hidden = !splitScreen;
+  if (on) {
+    document.getElementById('stage-pill').hidden = true;
+    document.getElementById('pacenote').hidden = true;
+    document.getElementById('finish-banner').hidden = true;
+    document.getElementById('record-banner').hidden = true;
+    document.getElementById('route-minimap').hidden = true;
+    document.getElementById('debug-hud').classList.remove('visible');
+    document.getElementById('gpx-status').hidden = true;
+    document.getElementById('split-divider').style.display = 'none';
+    document.getElementById('hud-p1').style.display = 'none';
+    document.getElementById('hud-p2').style.display = 'none';
+  } else if (trackId === 'gpx_import') {
+    const status = document.getElementById('gpx-status');
+    if (status && status.textContent) status.hidden = false;
+    document.getElementById('hud-p1').style.display = splitScreen ? 'block' : 'none';
+    document.getElementById('hud-p2').style.display = splitScreen ? 'block' : 'none';
+    document.getElementById('split-divider').style.display = splitScreen ? 'block' : 'none';
+  } else {
+    document.getElementById('hud-p1').style.display = splitScreen ? 'block' : 'none';
+    document.getElementById('hud-p2').style.display = splitScreen ? 'block' : 'none';
+    document.getElementById('split-divider').style.display = splitScreen ? 'block' : 'none';
+  }
   if (on) {
     showGarageCar();
     refreshGaragePanel();
@@ -1231,6 +1283,29 @@ function bindUi() {
     document.getElementById('ghost-toggle').textContent = ghostEnabled ? 'Ghost: ON' : 'Ghost: OFF';
     if (ghostRig) ghostRig.root.visible = ghostEnabled && !!ghostRecord;
   });
+  document.getElementById('drawer-toggle').addEventListener('click', () => {
+    const col = document.getElementById('hud-left-col');
+    const collapsed = col.classList.toggle('collapsed');
+    document.getElementById('drawer-toggle').textContent = collapsed ? 'Show Controls' : 'Hide Controls';
+  });
+  document.querySelectorAll('[data-tire]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const player = players[Number(button.dataset.slot) - 1];
+      player.tires = button.dataset.tire;
+      player.carRig.setTireSetup(player.tires);
+      persistPlayer(player);
+      refreshTireControls();
+    });
+  });
+  refreshTireControls();
+}
+
+function refreshTireControls() {
+  for (const player of players) {
+    document.querySelectorAll(`[data-slot="${player.slot}"][data-tire]`).forEach((button) => {
+      button.classList.toggle('active', button.dataset.tire === player.tires);
+    });
+  }
 }
 
 function refreshGhostForTrack() {

@@ -34,13 +34,138 @@
       display: block;
       background: #0b111c;
     }
-    #hud, #debug-hud, #tuning-panel, #help-bar {
+    #hud-top-bar {
+      position: fixed;
+      top: 12px;
+      left: 334px;
+      right: 210px;
+      z-index: 7;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+    }
+    #hud-top-bar button {
+      pointer-events: auto;
+      border: 0;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+      background: #243044;
+      color: #f4f7fb;
+    }
+    #connect-phone { background: #f5c542; color: #111; }
+    #split-toggle.active, #garage-toggle.active { background: #f5c542; color: #111; }
+    #hud-left-col {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      bottom: 12px;
+      width: 310px;
+      z-index: 6;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+    #drawer-toggle {
+      pointer-events: auto;
+      align-self: flex-start;
+      border: 0;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-weight: 800;
+      cursor: pointer;
+      background: #243044;
+      color: #f4f7fb;
+      white-space: nowrap;
+    }
+    #hud-left-drawer {
+      pointer-events: auto;
+      max-height: 100%;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 8px;
+      background: var(--hud-bg);
+      border: 1px solid var(--hud-line);
+      border-radius: 12px;
+    }
+    #hud-left-col.collapsed #hud-left-drawer { display: none; }
+    .hud-section {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .hud-section-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    #track-select, #gpx-import, #quality-toggle, #fullscreen-toggle,
+    #audio-toggle, #pacenote-toggle, #p1-tires button, #p2-tires button {
+      border: 0;
+      border-radius: 8px;
+      padding: 8px 10px;
+      background: #243044;
+      color: #f4f7fb;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    #track-select { width: 100%; font-weight: 700; }
+    #audio-volume { width: 100%; }
+    #gpx-status {
+      color: #f5c542;
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1.35;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    #gpx-status[hidden] { display: none; }
+    #help-bar {
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.4;
+      white-space: normal;
+    }
+    #hud-top-center {
+      position: fixed;
+      top: 64px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 6;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      pointer-events: none;
+      max-width: min(520px, calc(100vw - 680px));
+    }
+    #hud-top-right {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      z-index: 6;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+      pointer-events: none;
+    }
+    #hud, #tuning-panel {
       position: fixed;
       z-index: 5;
       pointer-events: none;
     }
     #hud {
-      left: 18px;
+      left: 334px;
       bottom: 18px;
       min-width: 220px;
       padding: 12px 14px;
@@ -49,8 +174,6 @@
       border-radius: 10px;
     }
     #debug-hud {
-      right: 18px;
-      top: 18px;
       min-width: 210px;
       padding: 10px 12px;
       background: var(--hud-bg);
@@ -58,64 +181,12 @@
       border-radius: 10px;
       font-variant-numeric: tabular-nums;
       display: none;
+      pointer-events: none;
     }
     #debug-hud.visible { display: block; }
-    #connect-phone, #split-toggle, #garage-toggle {
-      position: fixed;
-      top: 18px;
-      z-index: 6;
-      pointer-events: auto;
-      border: 0;
-      border-radius: 8px;
-      padding: 8px 12px;
-      font-weight: 800;
-      cursor: pointer;
-    }
-    #connect-phone {
-      left: 18px;
-      background: #f5c542;
-      color: #111;
-    }
-    #split-toggle {
-      left: 156px;
-      background: #243044;
-      color: #f4f7fb;
-    }
-    #split-toggle.active, #garage-toggle.active { background: #f5c542; color: #111; }
-    #garage-toggle { left: 430px; background: #243044; color: #f4f7fb; }
-    #audio-toggle, #pacenote-toggle {
-      position: fixed;
-      top: 18px;
-      z-index: 6;
-      pointer-events: auto;
-      border: 0;
-      border-radius: 8px;
-      padding: 8px 12px;
-      font-weight: 800;
-      cursor: pointer;
-      background: #243044;
-      color: #f4f7fb;
-    }
-    #audio-toggle { left: 548px; }
-    #pacenote-toggle { left: 668px; }
-    #audio-volume { position: fixed; top: 26px; left: 860px; z-index: 6; width: 90px; }
-    #ghost-toggle {
-      position: fixed;
-      top: 18px;
-      left: 966px;
-      z-index: 6;
-      pointer-events: auto;
-      border: 0;
-      border-radius: 8px;
-      padding: 8px 12px;
-      font-weight: 800;
-      cursor: pointer;
-      background: #243044;
-      color: #f4f7fb;
-    }
     #garage-panel {
       position: fixed;
-      z-index: 6;
+      z-index: 8;
       top: 64px;
       right: 16px;
       width: 340px;
@@ -151,23 +222,22 @@
     #garage-panel input[type="range"] { width: 100%; }
     .swatch-row { display: flex; gap: 6px; margin-top: 6px; }
     .swatch-row button { width: 22px; height: 22px; border-radius: 50%; border: 1px solid #fff3; padding: 0; }
-    #slot-menu {
-      position: fixed;
-      left: 18px;
-      top: 58px;
-      z-index: 6;
+    #slot-menu, #p2-controls {
       display: flex;
       flex-direction: column;
       gap: 6px;
       pointer-events: auto;
     }
-    .slot-pick {
+    #p2-controls { display: none; }
+    body.split-mode #p2-controls { display: flex; }
+    .slot-pick, .popup-row {
       display: flex;
+      flex-wrap: wrap;
       gap: 6px;
       align-items: center;
       padding: 6px;
       border-radius: 8px;
-      background: var(--hud-bg);
+      background: rgba(8, 12, 20, 0.55);
       border: 1px solid var(--hud-line);
       font-size: 12px;
     }
@@ -188,17 +258,7 @@
       background: transparent;
       cursor: pointer;
     }
-    .popup-row {
-      display: flex;
-      gap: 6px;
-      align-items: center;
-      padding: 6px;
-      border-radius: 8px;
-      background: var(--hud-bg);
-      border: 1px solid var(--hud-line);
-      font-size: 12px;
-    }
-    .popup-row button.active { background: #f5c542; color: #111; }
+    .popup-row button.active, #p1-tires button.active, #p2-tires button.active { background: #f5c542; color: #111; }
     .slot-pick select, .slot-pick button, .popup-row button {
       pointer-events: auto;
       border: 0;
@@ -207,6 +267,7 @@
       background: #243044;
       color: var(--text);
       cursor: pointer;
+      white-space: nowrap;
     }
     #split-divider {
       position: fixed;
@@ -239,95 +300,22 @@
       border-radius: 6px;
     }
     .split-hud .gutter-hook.active { display: block; }
-    body.split-mode #tuning-panel { left: 18px; right: auto; }
-    body.split-mode #debug-hud { left: 18px; right: auto; top: 148px; }
-    #track-select {
+    body.split-mode #hud-left-col { bottom: calc(50% + 8px); }
+    body.split-mode #tuning-panel { left: auto; right: 18px; top: 352px; bottom: auto; }
+    body.split-mode #p2-controls {
       position: fixed;
-      left: 228px;
-      top: 18px;
+      top: calc(50% + 10px);
+      left: 12px;
+      width: 310px;
+      max-height: calc(50% - 22px);
+      overflow-y: auto;
       z-index: 6;
-      pointer-events: auto;
-      border: 0;
-      border-radius: 8px;
-      padding: 8px 10px;
-      background: #243044;
-      color: #f4f7fb;
-      font-weight: 700;
-    }
-    #quality-toggle, #fullscreen-toggle {
-      position: fixed;
-      top: 54px;
-      z-index: 6;
-      pointer-events: auto;
-      border: 0;
-      border-radius: 8px;
-      padding: 8px 12px;
-      background: #243044;
-      color: #f4f7fb;
-      font-weight: 800;
-      cursor: pointer;
-    }
-    #quality-toggle { left: 348px; }
-    #fullscreen-toggle { left: 448px; }
-    #pause-overlay {
-      position: fixed;
-      inset: 0;
-      z-index: 20;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: rgba(5, 7, 12, 0.62);
-    }
-    #pause-overlay[hidden] { display: none; }
-    .pause-card {
-      width: min(520px, calc(100vw - 32px));
-      padding: 22px 24px;
-      border-radius: 16px;
-      background: #101826;
+      padding: 8px;
+      background: var(--hud-bg);
       border: 1px solid var(--hud-line);
+      border-radius: 12px;
     }
-    .pause-card h2 { margin: 0 0 10px; }
-    .pause-card p { margin: 0 0 8px; color: var(--muted); line-height: 1.4; }
-    .pause-actions { display: flex; gap: 8px; margin-top: 14px; }
-    .pause-actions button {
-      border: 0;
-      border-radius: 8px;
-      padding: 8px 12px;
-      font-weight: 800;
-      cursor: pointer;
-      background: #f5c542;
-      color: #111;
-    }
-    #gpx-import {
-      position: fixed;
-      left: 228px;
-      top: 54px;
-      z-index: 6;
-      pointer-events: auto;
-      border: 0;
-      border-radius: 8px;
-      padding: 8px 12px;
-      background: #243044;
-      color: #f4f7fb;
-      font-weight: 800;
-      cursor: pointer;
-    }
-    #gpx-status {
-      position: fixed;
-      left: 348px;
-      top: 60px;
-      z-index: 6;
-      color: #f5c542;
-      font-size: 12px;
-      font-weight: 700;
-      pointer-events: none;
-    }
-    #gpx-status[hidden] { display: none; }
     #route-minimap {
-      position: fixed;
-      right: 18px;
-      top: 18px;
-      z-index: 5;
       width: 180px;
       height: 140px;
       border: 1px solid var(--hud-line);
@@ -335,13 +323,7 @@
       pointer-events: none;
     }
     #route-minimap[hidden] { display: none; }
-    #debug-hud.visible { top: 168px; }
     #record-banner {
-      position: fixed;
-      left: 50%;
-      top: 96px;
-      transform: translateX(-50%);
-      z-index: 6;
       padding: 8px 14px;
       border-radius: 8px;
       background: #f5c542;
@@ -350,32 +332,24 @@
     }
     #record-banner[hidden] { display: none; }
     #stage-pill, #pacenote, #finish-banner {
-      position: fixed;
-      left: 50%;
-      transform: translateX(-50%);
-      z-index: 6;
       pointer-events: none;
       background: var(--hud-bg);
       border: 1px solid var(--hud-line);
       border-radius: 999px;
       padding: 6px 12px;
       font-weight: 800;
+      white-space: nowrap;
     }
-    #stage-pill { top: 16px; display: flex; gap: 12px; }
-    #pacenote { top: 52px; color: #111; background: #f5c542; }
-    #finish-banner { top: 92px; }
+    #stage-pill { display: flex; gap: 12px; }
+    #pacenote { color: #111; background: #f5c542; }
     #stage-pill[hidden], #pacenote[hidden], #finish-banner[hidden] { display: none; }
     #mode-menu {
-      position: fixed;
-      left: 18px;
-      top: 132px;
-      z-index: 6;
       display: none;
+      flex-wrap: wrap;
       gap: 6px;
       pointer-events: auto;
     }
     body.split-mode #mode-menu { display: flex; }
-    body.split-mode #debug-hud { top: 176px; }
     #mode-menu button, #battle-actions button {
       border: 0;
       border-radius: 6px;
@@ -384,6 +358,7 @@
       color: #f4f7fb;
       cursor: pointer;
       font-weight: 700;
+      white-space: nowrap;
     }
     #mode-menu button.active { background: #f5c542; color: #111; }
     #tug-bar {
@@ -392,6 +367,8 @@
       display: none;
       width: min(420px, 46vw);
       height: 18px;
+      left: 50%;
+      top: 50%;
       transform: translate(-50%, -50%);
       border-radius: 999px;
       background: rgba(8, 12, 20, 0.82);
@@ -420,11 +397,11 @@
     #battle-actions {
       position: fixed;
       left: 50%;
-      top: 46px;
+      top: 50%;
       z-index: 6;
       display: none;
       gap: 6px;
-      transform: translateX(-50%);
+      transform: translate(-50%, calc(-50% - 46px));
       pointer-events: auto;
     }
     body.split-mode #battle-actions { display: flex; }
@@ -463,17 +440,6 @@
       pointer-events: auto;
     }
     #tuning-panel.collapsed .tuning-body { display: none; }
-    #help-bar {
-      left: 50%;
-      top: 14px;
-      transform: translateX(-50%);
-      padding: 6px 12px;
-      background: var(--hud-bg);
-      border: 1px solid var(--hud-line);
-      border-radius: 999px;
-      color: var(--muted);
-      font-size: 12px;
-    }
     .hud-speed { font-size: 34px; font-weight: 800; letter-spacing: -0.04em; }
     .hud-row { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; color: var(--muted); }
     .badge {
@@ -515,89 +481,186 @@
       color: var(--text);
       cursor: pointer;
     }
+    #pause-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(5, 7, 12, 0.62);
+    }
+    #pause-overlay[hidden] { display: none; }
+    .pause-card {
+      width: min(520px, calc(100vw - 32px));
+      padding: 22px 24px;
+      border-radius: 16px;
+      background: #101826;
+      border: 1px solid var(--hud-line);
+    }
+    .pause-card h2 { margin: 0 0 10px; }
+    .pause-card p { margin: 0 0 8px; color: var(--muted); line-height: 1.4; }
+    .pause-actions { display: flex; gap: 8px; margin-top: 14px; }
+    .pause-actions button {
+      border: 0;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-weight: 800;
+      cursor: pointer;
+      background: #f5c542;
+      color: #111;
+    }
+    body.garage-mode #hud-left-col,
+    body.garage-mode #hud-top-center,
+    body.garage-mode #hud-top-right,
+    body.garage-mode #hud,
+    body.garage-mode #hud-p1,
+    body.garage-mode #hud-p2,
+    body.garage-mode #split-divider,
+    body.garage-mode #tug-bar,
+    body.garage-mode #battle-actions,
+    body.garage-mode #tuning-panel,
+    body.garage-mode #p2-controls,
+    body.garage-mode #mode-menu,
+    body.garage-mode #help-bar {
+      display: none !important;
+    }
+    @media (max-width: 1100px) {
+      #hud-top-bar { left: 12px; right: 12px; top: auto; bottom: 12px; }
+      #hud { left: 12px; bottom: 64px; }
+      #hud-top-center { max-width: calc(100vw - 24px); top: 56px; }
+    }
   </style>
 </head>
 <body>
   <div id="viewport-shell"></div>
 
-  <button id="connect-phone" type="button">Connect Phone</button>
-  <button id="split-toggle" type="button">1P</button>
-  <button id="garage-toggle" type="button">Garage (G)</button>
-  <button id="audio-toggle" type="button">Audio: ON</button>
-  <button id="pacenote-toggle" type="button">Pacenotes Voice: ON</button>
-  <input id="audio-volume" type="range" min="0" max="1" step="0.05" value="0.7" />
-  <select id="track-select">
-    <option value="proving">Proving Ground</option>
-    <option value="haruna_downhill">Mt. Haruna (Real Route 33)</option>
-    <option value="fafe_gravel">Fafe Gravel (WRC)</option>
-    <option value="col_de_turini">Col de Turini (Monte Carlo)</option>
-    <option value="irohazaka">Irohazaka Downhill (Nikko)</option>
-  </select>
-  <button id="ghost-toggle" type="button">Ghost: ON</button>
-  <button id="quality-toggle" type="button">High</button>
-  <button id="fullscreen-toggle" type="button">F11</button>
-  <button id="gpx-import" type="button">Import .GPX</button>
-  <input id="gpx-input" type="file" accept=".gpx,application/gpx+xml,text/xml" hidden />
-  <div id="gpx-status" hidden></div>
-  <canvas id="route-minimap" width="180" height="140" hidden></canvas>
-  <div id="stage-pill" hidden><span id="stage-progress">0%</span><span id="stage-timer">0:00.00</span></div>
-  <div id="pacenote" hidden>LEFT 4 · 80m</div>
-  <div id="finish-banner" hidden>Finish 0:00.00</div>
-  <div id="record-banner" hidden>NEW RECORD!</div>
-  <div id="slot-menu">
-    <div class="slot-pick">
-      <span>P1</span>
-      <select id="p1-car"></select>
-      <button id="p1-livery" type="button">Rally</button>
-      <label class="paint-pick" id="p1-paint" hidden>
-        <span class="paint-swatch" id="p1-paint-swatch"></span>
-        <input id="p1-paint-color" type="color" value="#f5c800" />
-      </label>
-    </div>
-    <div class="popup-row" id="p1-cayman" hidden>
-      <span>P1 GT4</span>
-      <button type="button" data-slot="1" data-wing="gt4">OEM GT4</button>
-      <button type="button" data-slot="1" data-wing="gt4rs">GT4 RS Carbon</button>
-      <button type="button" data-slot="1" data-wing="touring">Touring Lip</button>
-      <button type="button" data-slot="1" data-caliper>PCCB Yellow</button>
-    </div>
-    <div class="popup-row" id="p1-popup" hidden>
-      <span>P1 Pop-Ups</span>
-      <button type="button" data-slot="1" data-popup="up">Up</button>
-      <button type="button" data-slot="1" data-popup="sleepy">Sleepy</button>
-      <button type="button" data-slot="1" data-popup="down">Down</button>
-      <button id="p1-carbon" type="button">Carbon Hood</button>
-    </div>
-    <div class="slot-pick" id="p2-pick">
-      <span>P2</span>
-      <select id="p2-car"></select>
-      <button id="p2-livery" type="button">Rally</button>
-      <label class="paint-pick" id="p2-paint" hidden>
-        <span class="paint-swatch" id="p2-paint-swatch"></span>
-        <input id="p2-paint-color" type="color" value="#f5c800" />
-      </label>
-    </div>
-    <div class="popup-row" id="p2-cayman" hidden>
-      <span>P2 GT4</span>
-      <button type="button" data-slot="2" data-wing="gt4">OEM GT4</button>
-      <button type="button" data-slot="2" data-wing="gt4rs">GT4 RS Carbon</button>
-      <button type="button" data-slot="2" data-wing="touring">Touring Lip</button>
-      <button type="button" data-slot="2" data-caliper>PCCB Yellow</button>
-    </div>
-    <div class="popup-row" id="p2-popup" hidden>
-      <span>P2 Pop-Ups</span>
-      <button type="button" data-slot="2" data-popup="up">Up</button>
-      <button type="button" data-slot="2" data-popup="sleepy">Sleepy</button>
-      <button type="button" data-slot="2" data-popup="down">Down</button>
-      <button id="p2-carbon" type="button">Carbon Hood</button>
+  <div id="hud-top-bar">
+    <button id="connect-phone" type="button">Connect Phone</button>
+    <button id="split-toggle" type="button">1P</button>
+    <button id="garage-toggle" type="button">Garage (G)</button>
+    <button id="ghost-toggle" type="button">Ghost: ON</button>
+  </div>
+
+  <div id="hud-left-col">
+    <button id="drawer-toggle" type="button">Hide Controls</button>
+    <div id="hud-left-drawer">
+      <div class="hud-section">
+        <select id="track-select">
+          <option value="proving">Proving Ground</option>
+          <option value="haruna_downhill">Mt. Haruna (Real Route 33)</option>
+          <option value="fafe_gravel">Fafe Gravel (WRC)</option>
+          <option value="col_de_turini">Col de Turini (Monte Carlo)</option>
+          <option value="irohazaka">Irohazaka Downhill (Nikko)</option>
+        </select>
+        <div class="hud-section-row">
+          <button id="gpx-import" type="button">Import .GPX</button>
+          <button id="quality-toggle" type="button">High</button>
+          <button id="fullscreen-toggle" type="button">F11</button>
+        </div>
+        <div id="gpx-status" hidden></div>
+        <input id="gpx-input" type="file" accept=".gpx,application/gpx+xml,text/xml" hidden />
+      </div>
+      <div class="hud-section">
+        <div class="hud-section-row">
+          <button id="audio-toggle" type="button">Audio: ON</button>
+          <button id="pacenote-toggle" type="button">Pacenotes Voice: ON</button>
+        </div>
+        <input id="audio-volume" type="range" min="0" max="1" step="0.05" value="0.7" />
+      </div>
+      <div id="slot-menu">
+        <div class="slot-pick">
+          <span>P1</span>
+          <select id="p1-car"></select>
+          <button id="p1-livery" type="button">Rally</button>
+          <label class="paint-pick" id="p1-paint" hidden>
+            <span class="paint-swatch" id="p1-paint-swatch"></span>
+            <input id="p1-paint-color" type="color" value="#f5c800" />
+          </label>
+        </div>
+        <div class="popup-row" id="p1-cayman" hidden>
+          <span>P1 GT4</span>
+          <button type="button" data-slot="1" data-wing="gt4">OEM GT4</button>
+          <button type="button" data-slot="1" data-wing="gt4rs">GT4 RS Carbon</button>
+          <button type="button" data-slot="1" data-wing="touring">Touring Lip</button>
+          <button type="button" data-slot="1" data-caliper>PCCB Yellow</button>
+        </div>
+        <div class="popup-row" id="p1-popup" hidden>
+          <span>P1 Pop-Ups</span>
+          <button type="button" data-slot="1" data-popup="up">Up</button>
+          <button type="button" data-slot="1" data-popup="sleepy">Sleepy</button>
+          <button type="button" data-slot="1" data-popup="down">Down</button>
+          <button id="p1-carbon" type="button">Carbon Hood</button>
+        </div>
+        <div class="popup-row" id="p1-tires">
+          <span>P1 Tires</span>
+          <button type="button" data-slot="1" data-tire="tarmac">Tarmac</button>
+          <button type="button" data-slot="1" data-tire="gravel">Gravel</button>
+          <button type="button" data-slot="1" data-tire="snow">Snow</button>
+        </div>
+      </div>
+      <div id="p2-controls">
+        <div class="slot-pick" id="p2-pick">
+          <span>P2</span>
+          <select id="p2-car"></select>
+          <button id="p2-livery" type="button">Rally</button>
+          <label class="paint-pick" id="p2-paint" hidden>
+            <span class="paint-swatch" id="p2-paint-swatch"></span>
+            <input id="p2-paint-color" type="color" value="#f5c800" />
+          </label>
+        </div>
+        <div class="popup-row" id="p2-cayman" hidden>
+          <span>P2 GT4</span>
+          <button type="button" data-slot="2" data-wing="gt4">OEM GT4</button>
+          <button type="button" data-slot="2" data-wing="gt4rs">GT4 RS Carbon</button>
+          <button type="button" data-slot="2" data-wing="touring">Touring Lip</button>
+          <button type="button" data-slot="2" data-caliper>PCCB Yellow</button>
+        </div>
+        <div class="popup-row" id="p2-popup" hidden>
+          <span>P2 Pop-Ups</span>
+          <button type="button" data-slot="2" data-popup="up">Up</button>
+          <button type="button" data-slot="2" data-popup="sleepy">Sleepy</button>
+          <button type="button" data-slot="2" data-popup="down">Down</button>
+          <button id="p2-carbon" type="button">Carbon Hood</button>
+        </div>
+        <div class="popup-row" id="p2-tires">
+          <span>P2 Tires</span>
+          <button type="button" data-slot="2" data-tire="tarmac">Tarmac</button>
+          <button type="button" data-slot="2" data-tire="gravel">Gravel</button>
+          <button type="button" data-slot="2" data-tire="snow">Snow</button>
+        </div>
+      </div>
+      <div id="mode-menu">
+        <button id="mode-touge" type="button" data-mode="touge_battle">Touge Battle</button>
+        <button id="mode-h2h" type="button" data-mode="head_to_head">Head-to-Head</button>
+        <button id="mode-ghost" type="button" data-mode="ghost_rally">Ghost Rally</button>
+      </div>
+      <div id="help-bar">WASD drive · F2 split · G garage · N night · H debug · Esc pause · F11 fullscreen</div>
     </div>
   </div>
+
+  <div id="hud-top-center">
+    <div id="stage-pill" hidden><span id="stage-progress">0%</span><span id="stage-timer">0:00.00</span></div>
+    <div id="pacenote" hidden>LEFT 4 · 80m</div>
+    <div id="finish-banner" hidden>Finish 0:00.00</div>
+    <div id="record-banner" hidden>NEW RECORD!</div>
+  </div>
+
+  <div id="hud-top-right">
+    <canvas id="route-minimap" width="180" height="140" hidden></canvas>
+    <div id="debug-hud">
+      <div>FPS <b id="dbg-fps">0</b></div>
+      <div>Frame <b id="dbg-ms">0.0</b> ms</div>
+      <div>Internal <b id="dbg-res">1920x1080</b></div>
+      <div>Draw calls <b id="dbg-draws">0</b></div>
+      <div>Triangles <b id="dbg-tris">0</b></div>
+      <div>Slip <b id="dbg-slip">0.0°</b></div>
+      <div>Car <b id="dbg-car">impreza555</b></div>
+      <div>Geo <b id="dbg-geo">0</b> · Tex <b id="dbg-tex">0</b></div>
+    </div>
+  </div>
+
   <div id="split-divider"></div>
-  <div id="mode-menu">
-    <button id="mode-touge" type="button" data-mode="touge_battle">Touge Battle</button>
-    <button id="mode-h2h" type="button" data-mode="head_to_head">Head-to-Head</button>
-    <button id="mode-ghost" type="button" data-mode="ghost_rally">Ghost Rally</button>
-  </div>
   <div id="tug-bar"><div id="tug-fill"></div><div id="tug-label">+9.0m</div></div>
   <div id="battle-actions">
     <button id="swap-lead" type="button">Swap Lead / Chase</button>
@@ -672,7 +735,6 @@
     </div>
   </aside>
 
-  <div id="help-bar">1P WASD/Arrows · 2P P1 WASD+Space · P2 Arrows+Right Shift · F2 split · G garage · N night · H debug · Esc pause · F11 fullscreen</div>
   <div id="pause-overlay" hidden>
     <div class="pause-card">
       <h2>Paused</h2>
@@ -695,17 +757,6 @@
     <div id="gutter-hook">GUTTER HOOK!</div>
     <div id="drift-score">Drift 0 · x1.0 · 0</div>
     <div id="drift-popup" hidden></div>
-  </div>
-
-  <div id="debug-hud">
-    <div>FPS <b id="dbg-fps">0</b></div>
-    <div>Frame <b id="dbg-ms">0.0</b> ms</div>
-    <div>Internal <b id="dbg-res">1920x1080</b></div>
-    <div>Draw calls <b id="dbg-draws">0</b></div>
-    <div>Triangles <b id="dbg-tris">0</b></div>
-    <div>Slip <b id="dbg-slip">0.0°</b></div>
-    <div>Car <b id="dbg-car">impreza555</b></div>
-    <div>Geo <b id="dbg-geo">0</b> · Tex <b id="dbg-tex">0</b></div>
   </div>
 
   <aside id="tuning-panel">
