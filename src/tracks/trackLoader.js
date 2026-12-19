@@ -1,5 +1,39 @@
 import * as THREE from 'three';
 import { buildPacenotes, nextCornerFrom } from './pacenotes.js';
+import {
+  buildCedarsAndValley,
+  buildConvexMirror,
+  buildDrainageGutter,
+  buildGuardrailModule,
+  buildJapaneseSignSet,
+  buildRetainingWall,
+  buildSodiumStreetlamp,
+  buildStartAreaLandmark,
+  createTougePropMaterials,
+} from './props/tougePackA.js';
+import {
+  buildChicaneBarriers,
+  buildCrestFenceKit,
+  buildMossyBoulders,
+  buildNordicTrees,
+  buildRallyTimingArch,
+  buildSpectatorCluster,
+  buildSpectatorTape,
+  buildStageBoards,
+  createWrcPropMaterials,
+} from './props/wrcPackB.js';
+import {
+  buildAlpineSignSet,
+  buildIceCliffGallery,
+  buildMonteCarloGantry,
+  buildNightFlareCluster,
+  buildSnowAlpinePines,
+  buildSnowbanksAndPoles,
+  buildStoneParapetWall,
+  buildTuriniRefugeChalet,
+  createAlpinePropMaterials,
+} from './props/alpinePackC.js';
+import { alongRoadYaw, instanceProp, placeProp } from './props/instanceProp.js';
 
 const SAMPLE_METERS = 3;
 const GUTTER_WIDTH = 1.3;
@@ -116,12 +150,17 @@ export function loadStage(stage) {
     group.traverse((obj) => {
       if (obj.geometry) obj.geometry.dispose();
       const mats = obj.material ? (Array.isArray(obj.material) ? obj.material : [obj.material]) : [];
-      mats.forEach((mat) => mat.dispose?.());
+      mats.forEach((mat) => {
+        mat.map?.dispose?.();
+        mat.emissiveMap?.dispose?.();
+        mat.dispose?.();
+      });
     });
   }
 
   return {
     group,
+    samples,
     spawns,
     sampleHeight,
     sampleSurface,
@@ -133,6 +172,7 @@ export function loadStage(stage) {
     },
     pacenotes,
     finishLineS,
+    totalLength,
     stage,
     dispose,
   };
@@ -353,51 +393,73 @@ function addBiomeProps(group, samples, stage) {
 }
 
 function addAlpineProps(group, samples, stage) {
+  const mats = createAlpinePropMaterials();
+  group.userData.propMaterials = mats;
   const half = stage.roadWidth * 0.5;
   const pines = [];
   const walls = [];
-  const poles = [];
+  const banks = [];
+  const signs = [];
+  const flares = [];
+  const cliffs = [];
   samples.forEach((sample, index) => {
     if (index % 4 === 0) {
-      pines.push(poseAt(sample, half + 7.4, 0, 0));
-      pines.push(poseAt(sample, -(half + 7.8), 0, 0.4));
+      pines.push(poseAt(sample, half + 7.4, 0, sample.heading));
+      pines.push(poseAt(sample, -(half + 7.8), 0, sample.heading + 0.4));
     }
-    if (index % 2 === 0) walls.push(poseAt(sample, half + 1.15, 0.45, sample.heading));
-    if (index % 6 === 0) poles.push(poseAt(sample, -(half + 1.5), 0.7, 0));
+    if (index % 2 === 0) walls.push(poseAt(sample, half + 1.15, 0, alongRoadYaw(sample.heading)));
+    if (index % 6 === 0) banks.push(poseAt(sample, -(half + 1.5), 0, alongRoadYaw(sample.heading)));
+    if (index % 16 === 0) signs.push(poseAt(sample, half + 2.4, 0, sample.heading));
+    if (stage.defaultNight && index % 12 === 0) flares.push(poseAt(sample, -(half + 2.2), 0, sample.heading));
+    if (index % 22 === 0) cliffs.push(poseAt(sample, half + 4.6, 0, alongRoadYaw(sample.heading)));
   });
-  group.add(instances(new THREE.ConeGeometry(1.05, 3.5, 6), new THREE.MeshStandardMaterial({ color: 0xdde7ee }), pines, 'SnowPines', 1.8));
-  group.add(instances(new THREE.CylinderGeometry(0.16, 0.2, 2.1, 5), new THREE.MeshStandardMaterial({ color: 0x5b4632 }), pines, 'SnowPineTrunks', 1.05));
-  group.add(instances(new THREE.BoxGeometry(0.38, 0.9, 2.2), new THREE.MeshStandardMaterial({ color: 0x8d8680, roughness: 0.92 }), walls, 'StoneParapet'));
-  group.add(instances(new THREE.CylinderGeometry(0.045, 0.045, 1.4, 6), new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.4 }), poles, 'SnowPoles', 0.7));
+  group.add(instanceProp(buildSnowAlpinePines(mats), pines, 'SnowAlpinePines'));
+  group.add(instanceProp(buildStoneParapetWall(mats), walls, 'StoneParapet'));
+  group.add(instanceProp(buildSnowbanksAndPoles(mats), banks, 'SnowbanksAndPoles'));
+  group.add(instanceProp(buildAlpineSignSet(mats), signs, 'AlpineSigns'));
+  if (flares.length) group.add(instanceProp(buildNightFlareCluster(mats), flares, 'NightFlares'));
+  group.add(instanceProp(buildIceCliffGallery(mats), cliffs, 'IceCliffGallery'));
+  const start = samples[0];
+  const finish = samples[samples.length - 1];
+  group.add(placeProp(buildTuriniRefugeChalet(mats), poseAt(start, -(half + 8.5), 0, start.heading)));
+  group.add(placeProp(buildMonteCarloGantry(mats), poseAt(finish, 0, 0, finish.heading)));
 }
 
 function addRetainingWalls(group, samples, stage) {
+  const mats = group.userData.propMaterials || createTougePropMaterials();
+  group.userData.propMaterials = mats;
   const half = stage.roadWidth * 0.5;
   const walls = [];
   samples.forEach((sample, index) => {
     if (index % 2 !== 0) return;
     const side = sample.gutterSide ? -sample.gutterSide : -1;
-    walls.push(poseAt(sample, side * (half + 1.35), 0.7, sample.heading));
+    walls.push(poseAt(sample, side * (half + 1.35), 0, alongRoadYaw(sample.heading)));
   });
-  group.add(instances(new THREE.BoxGeometry(0.42, 1.4, 2.3), new THREE.MeshStandardMaterial({ color: 0x6b7280, roughness: 0.88 }), walls, 'RetainingWalls'));
+  group.add(instanceProp(buildRetainingWall(mats), walls, 'RetainingWalls'));
 }
 
 function addTougeProps(group, samples, stage) {
+  const mats = createTougePropMaterials();
+  group.userData.propMaterials = mats;
   const half = stage.roadWidth * 0.5;
   const rail = [];
+  const gutters = [];
   const mirrors = [];
-  const chevrons = [];
+  const signs = [];
   const lamps = [];
   const trees = [];
   samples.forEach((sample, index) => {
     if (index % 2 === 0) {
       const side = sample.gutterSide ? -sample.gutterSide : 1;
-      rail.push(poseAt(sample, side * (half + 1.05), 0.42, sample.heading));
+      rail.push(poseAt(sample, side * (half + 1.05), 0, alongRoadYaw(sample.heading)));
+    }
+    if (sample.gutterSide && index % 2 === 0) {
+      gutters.push(poseAt(sample, sample.gutterSide * (half + 0.56), -0.17, alongRoadYaw(sample.heading)));
     }
     if (sample.radius < 36 && index % 5 === 0) {
       const side = sample.gutterSide || 1;
-      mirrors.push(poseAt(sample, side * (half + 1.6), 1.35, sample.heading));
-      chevrons.push(poseAt(sample, -side * (half + 1.4), 0.9, sample.heading));
+      mirrors.push(poseAt(sample, side * (half + 1.6), 0, sample.heading));
+      signs.push(poseAt(sample, -side * (half + 1.4), 0, sample.heading));
     }
     if (index % 10 === 0) lamps.push(poseAt(sample, half + 2.1, 0, sample.heading));
     if (index % 4 === 0) {
@@ -405,49 +467,48 @@ function addTougeProps(group, samples, stage) {
       trees.push(poseAt(sample, half + 8.2, 0, sample.heading - 0.2));
     }
   });
-  group.add(instances(new THREE.BoxGeometry(0.12, 0.28, 2.4), new THREE.MeshStandardMaterial({ color: 0xc5ced6, metalness: 0.55, roughness: 0.38 }), rail, 'Guardrails'));
-  group.add(instances(new THREE.CylinderGeometry(0.28, 0.28, 0.06, 10), new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.4 }), mirrors, 'HairpinMirrors'));
-  group.add(instances(new THREE.BoxGeometry(0.7, 0.7, 0.06), new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.45 }), chevrons, 'Chevrons'));
-  group.add(instances(new THREE.CylinderGeometry(0.06, 0.08, 4.2, 6), new THREE.MeshStandardMaterial({ color: 0x6b7280, roughness: 0.5 }), lamps, 'LampPoles', 2.1));
-  group.add(instances(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffd7a1, emissive: 0xffb15a, emissiveIntensity: 1.4 }), lamps, 'LampHeads', 4.15));
-  group.add(instances(new THREE.CylinderGeometry(0.16, 0.22, 2.2, 5), new THREE.MeshStandardMaterial({ color: 0x5b4632 }), trees, 'CedarTrunks', 1.1));
-  group.add(instances(new THREE.ConeGeometry(1.15, 3.4, 6), new THREE.MeshStandardMaterial({ color: 0x1f4d32 }), trees, 'CedarTops', 3.4));
+  group.add(instanceProp(buildGuardrailModule(mats, false), rail, 'Guardrails'));
+  if (gutters.length) group.add(instanceProp(buildDrainageGutter(mats), gutters, 'DrainageGutters'));
+  if (mirrors.length) group.add(instanceProp(buildConvexMirror(mats), mirrors, 'HairpinMirrors'));
+  if (signs.length) group.add(instanceProp(buildJapaneseSignSet(mats), signs, 'TougeSigns'));
+  group.add(instanceProp(buildSodiumStreetlamp(mats, true), lamps, 'Streetlamps'));
+  group.add(instanceProp(buildCedarsAndValley(mats), trees, 'CedarsAndValley'));
+  const start = samples[0];
+  group.add(placeProp(buildStartAreaLandmark(mats), poseAt(start, half + 6.4, 0, start.heading)));
 }
 
 function addPortugalProps(group, samples, stage) {
+  const mats = createWrcPropMaterials();
+  group.userData.propMaterials = mats;
   const half = stage.roadWidth * 0.5;
   const pines = [];
   const rocks = [];
   const stakes = [];
   const boards = [];
+  const barriers = [];
+  const spectators = [];
+  const fences = [];
   samples.forEach((sample, index) => {
     if (index % 5 === 0) {
-      pines.push(poseAt(sample, half + 7.2, 0, 0));
-      pines.push(poseAt(sample, -(half + 7.8), 0, 0.5));
+      pines.push(poseAt(sample, half + 7.2, 0, sample.heading));
+      pines.push(poseAt(sample, -(half + 7.8), 0, sample.heading + 0.5));
     }
-    if (index % 7 === 0) rocks.push(poseAt(sample, (index % 2 ? 1 : -1) * (half + 2.4), 0.25, 0));
-    if (index % 3 === 0) stakes.push(poseAt(sample, half + 1.5, 0.45, 0));
-    if (index % 18 === 0) boards.push(poseAt(sample, -(half + 2.2), 0.8, sample.heading));
+    if (index % 7 === 0) rocks.push(poseAt(sample, (index % 2 ? 1 : -1) * (half + 2.4), 0, 0));
+    if (index % 3 === 0) stakes.push(poseAt(sample, half + 1.5, 0, alongRoadYaw(sample.heading)));
+    if (index % 18 === 0) boards.push(poseAt(sample, -(half + 2.2), 0, sample.heading));
+    if (sample.radius < 40 && index % 6 === 0) barriers.push(poseAt(sample, (half + 1.8), 0, alongRoadYaw(sample.heading)));
+    if (index % 20 === 0) spectators.push(poseAt(sample, -(half + 4.4), 0, sample.heading));
+    if (index % 24 === 0) fences.push(poseAt(sample, half + 3.2, 0, alongRoadYaw(sample.heading)));
   });
+  group.add(instanceProp(buildNordicTrees(mats), pines, 'NordicTrees'));
+  group.add(instanceProp(buildMossyBoulders(mats), rocks, 'MossyBoulders'));
+  group.add(instanceProp(buildSpectatorTape(mats), stakes, 'SpectatorTape'));
+  group.add(instanceProp(buildStageBoards(mats), boards, 'StageBoards'));
+  if (barriers.length) group.add(instanceProp(buildChicaneBarriers(mats), barriers, 'ChicaneBarriers'));
+  group.add(instanceProp(buildSpectatorCluster(mats), spectators, 'Spectators'));
+  group.add(instanceProp(buildCrestFenceKit(mats), fences, 'CrestFences'));
   const finish = samples[samples.length - 1];
-  group.add(instances(new THREE.ConeGeometry(1.05, 3.6, 6), new THREE.MeshStandardMaterial({ color: 0x2f5d34 }), pines, 'NordicPines', 1.8));
-  group.add(instances(new THREE.DodecahedronGeometry(0.55), new THREE.MeshStandardMaterial({ color: 0x8a8175, roughness: 0.95 }), rocks, 'DirtBoulders'));
-  group.add(instances(new THREE.CylinderGeometry(0.035, 0.035, 0.9, 5), new THREE.MeshStandardMaterial({ color: 0xf8fafc }), stakes, 'TapeStakes'));
-  group.add(instances(new THREE.BoxGeometry(0.7, 0.45, 0.06), new THREE.MeshStandardMaterial({ color: 0xf8fafc }), boards, 'DistanceBoards'));
-  const arch = new THREE.Group();
-  arch.name = 'FinishArch';
-  const postMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.5 });
-  const bannerMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
-  [-1, 1].forEach((side) => {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.4, 0.18), postMat);
-    post.position.set(finish.x + finish.leftX * side * (half + 0.8), finish.y + 1.7, finish.z + finish.leftZ * side * (half + 0.8));
-    arch.add(post);
-  });
-  const banner = new THREE.Mesh(new THREE.BoxGeometry(stage.roadWidth + 1.8, 0.42, 0.12), bannerMat);
-  banner.position.set(finish.x, finish.y + 3.3, finish.z);
-  banner.rotation.y = finish.heading;
-  arch.add(banner);
-  group.add(arch);
+  group.add(placeProp(buildRallyTimingArch(mats), poseAt(finish, 0, 0, finish.heading)));
 }
 
 function poseAt(sample, lat, y, yaw) {
@@ -457,24 +518,6 @@ function poseAt(sample, lat, y, yaw) {
     z: sample.z + sample.leftZ * lat,
     yaw,
   };
-}
-
-function instances(geometry, material, poses, name, yLift = 0) {
-  const mesh = new THREE.InstancedMesh(geometry, material, Math.max(1, poses.length));
-  mesh.name = name;
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  mesh.frustumCulled = false;
-  const dummy = new THREE.Object3D();
-  poses.forEach((pose, i) => {
-    dummy.position.set(pose.x, pose.y + yLift, pose.z);
-    dummy.rotation.set(0, pose.yaw || 0, 0);
-    dummy.updateMatrix();
-    mesh.setMatrixAt(i, dummy.matrix);
-  });
-  if (!poses.length) mesh.count = 0;
-  mesh.instanceMatrix.needsUpdate = true;
-  return mesh;
 }
 
 function pushEdge(positions, colors, normals, sample, lat, bank, color) {
