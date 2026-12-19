@@ -34,6 +34,17 @@ import { createProvingGround } from './tracks/provingGround.js';
 import { loadStage } from './tracks/trackLoader.js';
 import harunaDownhill from './tracks/data/haruna_downhill.json';
 import fafeGravel from './tracks/data/fafe_gravel.json';
+import colDeTurini from './tracks/data/col_de_turini.json';
+import irohazaka from './tracks/data/irohazaka.json';
+import {
+  createGhostRecorder,
+  loadGhost,
+  recordGhostSample,
+  sampleGhost,
+  saveGhostIfBest,
+  startGhostRecording,
+  stopGhostRecording,
+} from './modes/ghostReplay.js';
 import {
   battleSpawns,
   createBattleState,
@@ -58,7 +69,14 @@ const STAGES = {
   proving: null,
   haruna_downhill: harunaDownhill,
   fafe_gravel: fafeGravel,
+  col_de_turini: colDeTurini,
+  irohazaka: irohazaka,
 };
+const ghostRecorder = createGhostRecorder();
+let ghostEnabled = true;
+let ghostRecord = null;
+let ghostRig = null;
+let recordBannerTimer = 0;
 
 const effects = createEffects();
 scene.add(effects.group);
@@ -415,6 +433,7 @@ function resetPlayers(name) {
   stageClock = 0;
   stageRunning = false;
   stageFinished = false;
+  startGhostRecording(ghostRecorder);
   for (const player of players) {
     resetVehicle(player.vehicle, spawnFor(player.slot, track.spawns[spawnName] || track.spawns.start || track.spawns.skidpad));
     snapToRoad(player);
@@ -456,6 +475,8 @@ function switchTrack(nextId) {
   stageClock = 0;
   stageRunning = false;
   stageFinished = false;
+  startGhostRecording(ghostRecorder);
+  refreshGhostForTrack();
   const select = document.getElementById('track-select');
   if (select) select.value = trackId;
   refreshPopupControls();
@@ -475,10 +496,15 @@ function updateStageHud(dt) {
   }
   const progress = track.getProgress(players[0].vehicle.pos);
   if (!stageFinished && players[0].telemetry.speedKmh > 8) stageRunning = true;
-  if (stageRunning && !stageFinished) stageClock += dt;
+  if (stageRunning && !stageFinished) {
+    stageClock += dt;
+    if (!splitScreen) recordGhostSample(ghostRecorder, dt, players[0].vehicle, THREE.MathUtils.degToRad(players[0].vehicle.steerAngleDeg));
+  }
+  updateGhostCar();
   if (!stageFinished && progress.sMeters >= track.finishLineS) {
     stageFinished = true;
     stageRunning = false;
+    finishGhostRun();
   }
   const pct = Math.round(progress.progress01 * 100);
   document.getElementById('stage-progress').textContent = `${pct}% · ${(progress.sMeters / 1000).toFixed(2)} km`;
@@ -494,6 +520,10 @@ function updateStageHud(dt) {
   }
   finish.hidden = !stageFinished;
   if (stageFinished) finish.textContent = `Finish ${formatStageTime(stageClock)}`;
+  if (recordBannerTimer > 0) {
+    recordBannerTimer -= dt;
+    if (recordBannerTimer <= 0) document.getElementById('record-banner').hidden = true;
+  }
 }
 
 function formatStageTime(sec) {
@@ -1088,6 +1118,53 @@ function bindUi() {
     audio.unlock();
     audio.setVolume(Number(event.target.value));
   });
+  document.getElementById('ghost-toggle').addEventListener('click', () => {
+    ghostEnabled = !ghostEnabled;
+    document.getElementById('ghost-toggle').textContent = ghostEnabled ? 'Ghost: ON' : 'Ghost: OFF';
+    if (ghostRig) ghostRig.root.visible = ghostEnabled && !!ghostRecord;
+  });
+}
+
+function refreshGhostForTrack() {
+  if (ghostRig) {
+    scene.remove(ghostRig.root);
+    ghostRig = null;
+  }
+  ghostRecord = track.getProgress ? loadGhost(trackId) : null;
+  if (!ghostRecord || splitScreen) return;
+  ghostRig = loadCar(ghostRecord.carId || players[0].carId);
+  ghostRig.optimizeStaticChassis();
+  if (ghostRecord.paintHex && ghostRig.setBodyColor) ghostRig.setBodyColor(ghostRecord.paintHex);
+  setRigOpacity(ghostRig, 0.42);
+  ghostRig.root.visible = ghostEnabled;
+  scene.add(ghostRig.root);
+}
+
+function updateGhostCar() {
+  if (!ghostRig || !ghostRecord || !ghostEnabled || splitScreen || !stageRunning) {
+    if (ghostRig) ghostRig.root.visible = false;
+    return;
+  }
+  const pose = sampleGhost(ghostRecord, stageClock);
+  if (!pose) return;
+  ghostRig.root.visible = true;
+  ghostRig.root.position.set(pose.x, pose.y, pose.z);
+  ghostRig.root.rotation.y = pose.yaw;
+  ghostRig.setSteerAngle(THREE.MathUtils.radToDeg(pose.steerRad));
+  ghostRig.updateDrawInstances();
+}
+
+function finishGhostRun() {
+  if (splitScreen || !track.getProgress) return;
+  const samples = stopGhostRecording(ghostRecorder);
+  const result = saveGhostIfBest(trackId, stageClock, players[0].carId, players[0].paintHex, samples);
+  const banner = document.getElementById('record-banner');
+  if (result.saved && banner) {
+    banner.hidden = false;
+    banner.textContent = result.delta > 0 ? `NEW RECORD! (-${result.delta.toFixed(2)}s)` : 'NEW RECORD!';
+    recordBannerTimer = 3;
+  }
+  refreshGhostForTrack();
 }
 
 function bindSlider(id, labelId, key, digits) {

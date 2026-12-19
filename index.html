@@ -99,6 +99,20 @@
     #audio-toggle { left: 548px; }
     #pacenote-toggle { left: 668px; }
     #audio-volume { position: fixed; top: 26px; left: 860px; z-index: 6; width: 90px; }
+    #ghost-toggle {
+      position: fixed;
+      top: 18px;
+      left: 966px;
+      z-index: 6;
+      pointer-events: auto;
+      border: 0;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-weight: 800;
+      cursor: pointer;
+      background: #243044;
+      color: #f4f7fb;
+    }
     #garage-panel {
       position: fixed;
       z-index: 6;
@@ -240,6 +254,19 @@
       color: #f4f7fb;
       font-weight: 700;
     }
+    #record-banner {
+      position: fixed;
+      left: 50%;
+      top: 96px;
+      transform: translateX(-50%);
+      z-index: 6;
+      padding: 8px 14px;
+      border-radius: 8px;
+      background: #f5c542;
+      color: #111;
+      font-weight: 800;
+    }
+    #record-banner[hidden] { display: none; }
     #stage-pill, #pacenote, #finish-banner {
       position: fixed;
       left: 50%;
@@ -421,10 +448,14 @@
     <option value="proving">Proving Ground</option>
     <option value="haruna_downhill">Mt. Haruna Downhill (Touge)</option>
     <option value="fafe_gravel">Fafe Gravel (WRC)</option>
+    <option value="col_de_turini">Col de Turini (Monte Carlo)</option>
+    <option value="irohazaka">Irohazaka Downhill (Nikko)</option>
   </select>
+  <button id="ghost-toggle" type="button">Ghost: ON</button>
   <div id="stage-pill" hidden><span id="stage-progress">0%</span><span id="stage-timer">0:00.00</span></div>
   <div id="pacenote" hidden>LEFT 4 · 80m</div>
   <div id="finish-banner" hidden>Finish 0:00.00</div>
+  <div id="record-banner" hidden>NEW RECORD!</div>
   <div id="slot-menu">
     <div class="slot-pick">
       <span>P1</span>

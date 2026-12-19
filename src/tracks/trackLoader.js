@@ -319,7 +319,11 @@ function buildTerrain(samples, stage) {
   const colors = [];
   const normals = [];
   const indices = [];
-  const grass = stage.biome === 'portugal_gravel' ? [0.45, 0.40, 0.28] : [0.27, 0.40, 0.24];
+  const grass = stage.biome === 'portugal_gravel'
+    ? [0.45, 0.40, 0.28]
+    : stage.biome === 'alpine_snow'
+      ? [0.78, 0.84, 0.88]
+      : [0.27, 0.40, 0.24];
   samples.forEach((sample, index) => {
     const bank = Math.tan(THREE.MathUtils.degToRad(sample.bankDeg || 0));
     [-1, 1].forEach((side) => {
@@ -343,7 +347,39 @@ function buildTerrain(samples, stage) {
 
 function addBiomeProps(group, samples, stage) {
   if (stage.biome === 'portugal_gravel') addPortugalProps(group, samples, stage);
+  else if (stage.biome === 'alpine_snow') addAlpineProps(group, samples, stage);
   else addTougeProps(group, samples, stage);
+  if (stage.id === 'irohazaka') addRetainingWalls(group, samples, stage);
+}
+
+function addAlpineProps(group, samples, stage) {
+  const half = stage.roadWidth * 0.5;
+  const pines = [];
+  const walls = [];
+  const poles = [];
+  samples.forEach((sample, index) => {
+    if (index % 4 === 0) {
+      pines.push(poseAt(sample, half + 7.4, 0, 0));
+      pines.push(poseAt(sample, -(half + 7.8), 0, 0.4));
+    }
+    if (index % 2 === 0) walls.push(poseAt(sample, half + 1.15, 0.45, sample.heading));
+    if (index % 6 === 0) poles.push(poseAt(sample, -(half + 1.5), 0.7, 0));
+  });
+  group.add(instances(new THREE.ConeGeometry(1.05, 3.5, 6), new THREE.MeshStandardMaterial({ color: 0xdde7ee }), pines, 'SnowPines', 1.8));
+  group.add(instances(new THREE.CylinderGeometry(0.16, 0.2, 2.1, 5), new THREE.MeshStandardMaterial({ color: 0x5b4632 }), pines, 'SnowPineTrunks', 1.05));
+  group.add(instances(new THREE.BoxGeometry(0.38, 0.9, 2.2), new THREE.MeshStandardMaterial({ color: 0x8d8680, roughness: 0.92 }), walls, 'StoneParapet'));
+  group.add(instances(new THREE.CylinderGeometry(0.045, 0.045, 1.4, 6), new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.4 }), poles, 'SnowPoles', 0.7));
+}
+
+function addRetainingWalls(group, samples, stage) {
+  const half = stage.roadWidth * 0.5;
+  const walls = [];
+  samples.forEach((sample, index) => {
+    if (index % 2 !== 0) return;
+    const side = sample.gutterSide ? -sample.gutterSide : -1;
+    walls.push(poseAt(sample, side * (half + 1.35), 0.7, sample.heading));
+  });
+  group.add(instances(new THREE.BoxGeometry(0.42, 1.4, 2.3), new THREE.MeshStandardMaterial({ color: 0x6b7280, roughness: 0.88 }), walls, 'RetainingWalls'));
 }
 
 function addTougeProps(group, samples, stage) {
