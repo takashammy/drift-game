@@ -22,6 +22,29 @@ export function createEffects() {
   skidMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   skidMesh.rotation.x = 0;
 
+  const flameMesh = new THREE.InstancedMesh(
+    new THREE.ConeGeometry(0.07, 0.28, 6),
+    new THREE.MeshBasicMaterial({ color: 0xff7a18, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending }),
+    8,
+  );
+  flameMesh.frustumCulled = false;
+  flameMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+
+  const trailMesh = new THREE.InstancedMesh(
+    new THREE.PlaneGeometry(0.16, 1.1),
+    new THREE.MeshBasicMaterial({ color: 0xff2a2a, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }),
+    48,
+  );
+  trailMesh.frustumCulled = false;
+  trailMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+
+  const flames = Array.from({ length: 8 }, () => ({ life: 0 }));
+  const trails = Array.from({ length: 48 }, () => ({ life: 0 }));
+  let flameCursor = 0;
+  let trailCursor = 0;
+  hideAll(flameMesh, new THREE.Object3D(), 8);
+  hideAll(trailMesh, new THREE.Object3D(), 48);
+
   const puffs = Array.from({ length: PUFF_COUNT }, () => ({ life: 0 }));
   const dummy = new THREE.Object3D();
   let puffCursor = 0;
@@ -32,19 +55,84 @@ export function createEffects() {
   return {
     group: (() => {
       const g = new THREE.Group();
-      g.add(puffMesh, skidMesh);
+      g.add(puffMesh, skidMesh, flameMesh, trailMesh);
       return g;
     })(),
-    update(telemetry, dt) {
+    update(telemetry, dt, night = false) {
       const cars = Array.isArray(telemetry) ? telemetry : [telemetry];
       for (const carTelemetry of cars) {
-        if (carTelemetry) emit(carTelemetry);
+        if (carTelemetry) emit(carTelemetry, night);
       }
       stepPuffs(dt);
+      stepFlames(dt);
+      stepTrails(dt);
+    },
+    popBackfire(telemetry) {
+      if (!telemetry) return;
+      for (const side of [-0.28, 0.28]) spawnFlame(telemetry, side);
     },
   };
 
-  function emit(t) {
+  function spawnFlame(t, lx) {
+    const i = flameCursor++ % 8;
+    const flame = flames[i];
+    flame.life = 0.08;
+    const lz = -2.15;
+    flame.x = t.pos.x + Math.cos(t.yaw) * lx + Math.sin(t.yaw) * lz;
+    flame.y = t.pos.y + 0.28;
+    flame.z = t.pos.z - Math.sin(t.yaw) * lx + Math.cos(t.yaw) * lz;
+    flame.yaw = t.yaw;
+  }
+
+  function stepFlames(dt) {
+    for (let i = 0; i < 8; i++) {
+      const flame = flames[i];
+      if (flame.life <= 0) {
+        dummy.position.set(0, -10, 0);
+        dummy.scale.setScalar(0.001);
+      } else {
+        flame.life -= dt;
+        dummy.position.set(flame.x, flame.y, flame.z);
+        dummy.rotation.set(Math.PI / 2, flame.yaw, 0);
+        dummy.scale.setScalar(1);
+      }
+      dummy.updateMatrix();
+      flameMesh.setMatrixAt(i, dummy.matrix);
+    }
+    flameMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  function stepTrails(dt) {
+    for (let i = 0; i < 48; i++) {
+      const trail = trails[i];
+      if (trail.life <= 0) {
+        dummy.position.set(0, -10, 0);
+        dummy.scale.setScalar(0.001);
+      } else {
+        trail.life -= dt;
+        dummy.position.set(trail.x, trail.y, trail.z);
+        dummy.rotation.set(-Math.PI / 2, trail.yaw, 0);
+        dummy.scale.set(1, Math.max(0.15, trail.life / 0.45), 1);
+      }
+      dummy.updateMatrix();
+      trailMesh.setMatrixAt(i, dummy.matrix);
+    }
+    trailMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  function emit(t, night) {
+    if (night && t.speedKmh > 45) {
+      for (const lx of [-0.62, 0.62]) {
+        const i = trailCursor++ % 48;
+        const trail = trails[i];
+        trail.life = 0.45;
+        const lz = -2.05;
+        trail.x = t.pos.x + Math.cos(t.yaw) * lx + Math.sin(t.yaw) * lz;
+        trail.y = t.pos.y + 0.42;
+        trail.z = t.pos.z - Math.sin(t.yaw) * lx + Math.cos(t.yaw) * lz;
+        trail.yaw = t.yaw;
+      }
+    }
     if (!t.isDrifting && t.surfaceId === 'tarmac') return;
     if (t.speedKmh < 18) return;
     const surface = SURFACES[t.surfaceId] || SURFACES.tarmac;

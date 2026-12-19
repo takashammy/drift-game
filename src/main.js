@@ -42,6 +42,7 @@ import {
   stopBattle,
   updateBattle,
 } from './modes/battleModes.js';
+import { createDriftScore, updateDriftScore } from './modes/driftScoring.js';
 
 const shell = document.getElementById('viewport-shell');
 const renderer = createRenderer(shell);
@@ -123,6 +124,9 @@ function createPlayer(slot, carId) {
     prevGutter: false,
     prevAirborne: false,
     prevWall: 0,
+    prevThrottle: 0,
+    brakeHeat: 0,
+    driftScore: createDriftScore(),
   };
   player.telemetry = stepPhysics(vehicle, player.input, track, 0);
   player.prevGear = player.telemetry.gear;
@@ -265,7 +269,8 @@ function loop() {
     updateChaseCamera(player.cameraController, player.telemetry, dt);
   }
   followSplitShadow(lights, live.map((player) => player.carRig.root.position), splitScreen);
-  effects.update(live.map((player) => player.telemetry), dt);
+  for (const player of live) updatePlayerJuice(player, dt);
+  effects.update(live.map((player) => player.telemetry), dt, night);
   rtcHost.tick();
   for (const player of live) pushPhoneFeedback(player);
 
@@ -611,6 +616,36 @@ function writeSplitHud(player) {
   document.getElementById(`${prefix}-drift`).textContent = `drift ${telemetry.slipAngleDeg.toFixed(0)}°`;
   document.getElementById(`${prefix}-source`).textContent = sourceBadge(player);
   document.getElementById(`${prefix}-gutter`).classList.toggle('active', telemetry.gutterHooked);
+  writeDriftHud(player, `${prefix}-drift-score`);
+}
+
+function updatePlayerJuice(player, dt) {
+  const telemetry = player.telemetry;
+  const distance = track.guardrailDistance
+    ? track.guardrailDistance(telemetry.pos.x, telemetry.pos.z)
+    : 99;
+  updateDriftScore(player.driftScore, telemetry, dt, distance);
+  const lifted = player.prevThrottle > 0.55 && telemetry.throttle < 0.2;
+  const downshift = telemetry.gear !== 'R' && player.prevGear !== 'R' && telemetry.gear < player.prevGear;
+  if (telemetry.rpm > 5800 && (lifted || downshift)) effects.popBackfire(telemetry);
+  player.prevThrottle = telemetry.throttle;
+  if (player.input.brake > 0.5 && telemetry.speedKmh > 55) player.brakeHeat = Math.min(1, player.brakeHeat + dt * 0.8);
+  else player.brakeHeat = Math.max(0, player.brakeHeat - dt * 0.45);
+  player.carRig.setBrakeGlow?.(player.brakeHeat);
+}
+
+function writeDriftHud(player, scoreId, popupId) {
+  const score = player.driftScore;
+  const el = document.getElementById(scoreId);
+  if (el) {
+    const bonus = score.gutterBonusActive ? ' · GUTTER HOOK!' : score.proximityBonusActive ? ' · GUARDRAIL KISS!' : '';
+    el.textContent = `Drift ${Math.round(score.totalScore)} · x${score.multiplier.toFixed(1)} · ${Math.round(score.activePoints)}${bonus}`;
+  }
+  if (!popupId) return;
+  const popup = document.getElementById(popupId);
+  if (!popup) return;
+  popup.hidden = !score.lastBankedPopup;
+  if (score.lastBankedPopup) popup.textContent = `${score.lastBankedPopup.label} +${score.lastBankedPopup.points}`;
 }
 
 function pushPhoneFeedback(player) {
@@ -626,6 +661,7 @@ function pushPhoneFeedback(player) {
     surfaceId: telemetry.surfaceId,
     gutterHooked: telemetry.gutterHooked,
     isDrifting: telemetry.isDrifting,
+    driftScore: Math.round(player.driftScore.totalScore + player.driftScore.activePoints),
   });
   if (telemetry.gutterHooked && !player.prevGutter) rtcHost.sendHaptic(player.slot, 'gutter_enter', 0.85);
   if (telemetry.wallHitImpulse > 1.2 && player.prevWall <= 1.2) {
@@ -1092,6 +1128,7 @@ function updateHud(dt) {
   document.getElementById('hud-surface').textContent = telemetry.surfaceId;
   document.getElementById('hud-drift').textContent = `drift ${telemetry.slipAngleDeg.toFixed(0)}°`;
   document.getElementById('gutter-hook').classList.toggle('active', telemetry.gutterHooked);
+  writeDriftHud(players[0], 'drift-score', 'drift-popup');
 
   const stats = readRenderStats(renderer);
   document.getElementById('dbg-fps').textContent = fps.toFixed(0);

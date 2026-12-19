@@ -52,6 +52,16 @@ export function createProvingGround() {
     sampleHeight,
     sampleSurface,
     collideBounds,
+    guardrailDistance(x, z) {
+      const dzT = z - TOUGE.z;
+      if (dzT < 0) {
+        const rT = Math.hypot(x - TOUGE.x, dzT);
+        if (rT >= TOUGE.rInner && rT <= TOUGE.rOuter + 2.5) {
+          return Math.max(0, (TOUGE.rOuter - 1.1) - rT);
+        }
+      }
+      return Math.max(0, 122 - Math.max(Math.abs(x), Math.abs(z)));
+    },
   };
 }
 

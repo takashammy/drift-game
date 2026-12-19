@@ -372,6 +372,8 @@
       border-radius: 6px;
     }
     #gutter-hook.active { display: block; animation: pulse 0.7s ease-in-out infinite; }
+    #drift-score, .drift-score { margin-top: 6px; font-size: 12px; font-weight: 800; color: #f5c542; }
+    #drift-popup { margin-top: 4px; font-size: 12px; font-weight: 800; color: #fff; }
     @keyframes pulse { 50% { opacity: 0.55; } }
     .rpm-bar { height: 6px; margin-top: 8px; background: #1b2433; border-radius: 99px; overflow: hidden; }
     .rpm-bar > span { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #4ade80, #f5c542, #ef4444); }
@@ -471,6 +473,7 @@
     <div class="badge" id="p1-drift">drift 0°</div>
     <div class="badge" id="p1-source">WASD</div>
     <div class="gutter-hook" id="p1-gutter">GUTTER HOOK!</div>
+    <div class="drift-score" id="p1-drift-score">Drift 0 · x1.0</div>
   </div>
   <div class="split-hud" id="hud-p2">
     <div class="hud-speed"><span id="p2-speed">0</span> <small>km/h</small></div>
@@ -480,6 +483,7 @@
     <div class="badge" id="p2-drift">drift 0°</div>
     <div class="badge" id="p2-source">ARROWS</div>
     <div class="gutter-hook" id="p2-gutter">GUTTER HOOK!</div>
+    <div class="drift-score" id="p2-drift-score">Drift 0 · x1.0</div>
   </div>
   <div id="pair-modal">
     <div id="pair-card">
@@ -539,6 +543,8 @@
     <div class="badge" id="hud-surface">tarmac</div>
     <div class="badge" id="hud-drift">drift 0°</div>
     <div id="gutter-hook">GUTTER HOOK!</div>
+    <div id="drift-score">Drift 0 · x1.0 · 0</div>
+    <div id="drift-popup" hidden></div>
   </div>
 
   <div id="debug-hud">

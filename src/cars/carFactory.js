@@ -18,6 +18,7 @@ export function loadCar(carId) {
   tagHiddenSpoilers(rig);
   rig.spinWheels = (deltaDistMeters) => spinWheels(rig, deltaDistMeters);
   rig.updateDrawInstances = () => updateDrawInstances(rig);
+  rig.setBrakeGlow = (amount) => setBrakeGlow(rig, amount);
   rig.setNightBeams = (on) => setNightBeams(rig, on);
   forwardOptional(rig, 'setHeadlightMode');
   forwardOptional(rig, 'setCarbonHood');
@@ -286,6 +287,23 @@ function createInstances(root, sources) {
     instances.push({ inst, meshes });
   });
   return instances;
+}
+
+function setBrakeGlow(rig, amount) {
+  const glow = THREE.MathUtils.clamp(amount, 0, 1);
+  const seen = new Set();
+  for (const entry of rig.brakeInstances || []) {
+    const material = entry.inst.material;
+    if (!material || seen.has(material)) continue;
+    seen.add(material);
+    if (!material.emissive) continue;
+    if (material.userData.baseEmissive == null) {
+      material.userData.baseEmissive = material.emissive.getHex();
+      material.userData.baseEmissiveIntensity = material.emissiveIntensity ?? 1;
+    }
+    material.emissive.setHex(glow > 0.05 ? 0xff4a12 : material.userData.baseEmissive);
+    material.emissiveIntensity = material.userData.baseEmissiveIntensity + glow * 1.8;
+  }
 }
 
 function updateDrawInstances(rig) {

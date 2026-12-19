@@ -127,6 +127,10 @@ export function loadStage(stage) {
     sampleSurface,
     collideBounds,
     getProgress,
+    guardrailDistance(x, z) {
+      const hit = nearest(x, z);
+      return Math.max(0, stage.roadWidth * 0.5 + 1.15 - Math.abs(hit.lateral));
+    },
     pacenotes,
     finishLineS,
     stage,
