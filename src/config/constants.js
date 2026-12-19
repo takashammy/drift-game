@@ -135,6 +135,26 @@ export const CAR_PHYSICS_OVERRIDES = {
     handbrakeForceN: 7200,
     dragCoeff: 0.36,
   },
+  rx7FD3S: {
+    id: 'rx7FD3S',
+    massKg: 1260,
+    yawInertia: 1980,
+    wheelbase: 2.425,
+    trackFront: 1.484,
+    trackRear: 1.5,
+    cgHeight: 0.43,
+    wheelRadius: 0.314,
+    powerHp: 340,
+    torqueNm: 353,
+    drivetrain: 'FR',
+    centerDiffRearBias: 1.0,
+    maxSteerDeg: 38,
+    redlineRpm: 8200,
+    shiftUpRpm: 7600,
+    brakeForceN: 13800,
+    handbrakeForceN: 7600,
+    dragCoeff: 0.31,
+  },
 };
 
 export const INPUT_LIMITS = {

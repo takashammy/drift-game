@@ -44,7 +44,7 @@ let splitScreen = false;
 let night = false;
 let spawnName = 'skidpad';
 const battle = createBattleState();
-const players = [createPlayer(1, 'impreza555'), createPlayer(2, 'evoVI')];
+const players = [createPlayer(1, 'impreza555'), createPlayer(2, 'rx7FD3S')];
 
 const rtcHost = createRtcHost({
   onInput: (slot, packet) => setExternalInput(slot, packet),
@@ -88,6 +88,7 @@ function createPlayer(slot, carId) {
     preset: 'rally',
     headlightMode: 'up',
     carbonHood: false,
+    paintHex: null,
     prevGear: 1,
     prevGutter: false,
     prevAirborne: false,
@@ -142,6 +143,7 @@ function refreshPopupControls() {
     row.querySelectorAll('[data-popup]').forEach((button) => {
       button.classList.toggle('active', button.dataset.popup === (player.headlightMode || 'up'));
     });
+    refreshPaintControls(player);
     const carbon = document.getElementById(player.slot === 1 ? 'p1-carbon' : 'p2-carbon');
     if (carbon) {
       carbon.hidden = typeof player.carRig.setCarbonHood !== 'function';
@@ -149,6 +151,26 @@ function refreshPopupControls() {
       carbon.textContent = player.carbonHood ? 'Carbon Hood On' : 'Carbon Hood';
     }
   }
+}
+
+function refreshPaintControls(player) {
+  const wrap = document.getElementById(player.slot === 1 ? 'p1-paint' : 'p2-paint');
+  const input = document.getElementById(player.slot === 1 ? 'p1-paint-color' : 'p2-paint-color');
+  const swatch = document.getElementById(player.slot === 1 ? 'p1-paint-swatch' : 'p2-paint-swatch');
+  if (!wrap || !input || !swatch) return;
+  const supported = typeof player.carRig.setBodyColor === 'function';
+  wrap.hidden = !supported || (player.slot === 2 && !splitScreen);
+  input.disabled = !supported;
+  const hex = player.paintHex || player.carRig.specs?.colors?.defaultPaintHex || '#f5c800';
+  input.value = hex;
+  swatch.style.background = hex;
+}
+
+function applyPaint(player, hex) {
+  if (!player.carRig.setBodyColor) return;
+  player.paintHex = hex;
+  player.carRig.setBodyColor(hex);
+  refreshPaintControls(player);
 }
 
 function toggleCarbon(player) {
@@ -300,6 +322,7 @@ function applyPlayerVisuals(player) {
     player.carRig.setHeadlights(true);
   }
   if (player.carRig.setCarbonHood) player.carRig.setCarbonHood(!!player.carbonHood);
+  if (player.paintHex && player.carRig.setBodyColor) player.carRig.setBodyColor(player.paintHex);
   player.carRig.setRideHeight(player.tuning.rideHeightOffset);
   player.carRig.setNightBeams(night);
   refreshPopupControls();
@@ -500,6 +523,8 @@ function bindUi() {
   });
   document.getElementById('p1-carbon').addEventListener('click', () => toggleCarbon(players[0]));
   document.getElementById('p2-carbon').addEventListener('click', () => toggleCarbon(players[1]));
+  document.getElementById('p1-paint-color').addEventListener('input', (event) => applyPaint(players[0], event.target.value));
+  document.getElementById('p2-paint-color').addEventListener('input', (event) => applyPaint(players[1], event.target.value));
   document.querySelectorAll('#mode-menu button').forEach((button) => {
     button.addEventListener('click', () => beginMode(button.dataset.mode));
   });

@@ -3,9 +3,10 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as impreza555 from './models/impreza555.js';
 import * as evoVI from './models/evoVI.js';
 import * as ae86Trueno from './models/ae86Trueno.js';
+import * as rx7FD3S from './models/rx7FD3S.js';
 
-const CARS = { impreza555, evoVI, ae86Trueno };
-const TOGGLE_GROUP = /^(wingGrpA|wingWRC97|wingBiplane|wingLow|lightPodGroup|wingOemLip|wingTrdDucktail|PopUpHeadlight_Left|PopUpHeadlight_Right|CibieFogLights)$/;
+const CARS = { impreza555, evoVI, ae86Trueno, rx7FD3S };
+const TOGGLE_GROUP = /^(wingGrpA|wingWRC97|wingBiplane|wingLow|lightPodGroup|wingOemLip|wingTrdDucktail|wingSpec99|wingOem|wingGT|PopUpHeadlight_Left|PopUpHeadlight_Right|CibieFogLights|carbonHoodMesh|redSunsGroup|platesGroup)$/;
 
 export function loadCar(carId) {
   const mod = CARS[carId];
@@ -41,6 +42,7 @@ function forwardOptional(rig, name) {
 }
 
 function tagHiddenSpoilers(rig) {
+  if (rig.carId !== 'ae86Trueno') return;
   const hidden = rig.chassisGroup.children.filter((child) => child.isGroup && !child.name && child.visible === false);
   if (hidden[0] && !hidden[0].name) hidden[0].name = 'wingOemLip';
   if (hidden[1] && !hidden[1].name) hidden[1].name = 'wingTrdDucktail';
@@ -184,8 +186,11 @@ function optimizeCarRig(rig) {
   optimizeStaticChassis(rig.chassisGroup);
   collapseStandardVertexPbr(rig.chassisGroup, { skipToggleGroups: true });
   atlasStaticDecals(rig.chassisGroup, { skipToggleGroups: true });
+  atlasTransparentDecals(rig.chassisGroup, { skipToggleGroups: true });
   rig.chassisGroup.children.forEach((child) => {
-    if (TOGGLE_GROUP.test(child.name || '')) atlasStaticDecals(child);
+    if (!TOGGLE_GROUP.test(child.name || '')) return;
+    atlasStaticDecals(child);
+    atlasTransparentDecals(child);
   });
   optimizeWheels(rig);
   optimizeBrakes(rig);
@@ -462,6 +467,96 @@ function atlasStaticDecals(group, options = {}) {
     src.geometry?.dispose();
   });
   return 1;
+}
+
+function atlasTransparentDecals(group, options = {}) {
+  const { skipToggleGroups = false } = options;
+  if (!group) return 0;
+  group.updateMatrixWorld(true);
+  const meshes = [];
+  group.traverse((obj) => {
+    if (!obj.isMesh || obj.isInstancedMesh || !obj.geometry) return;
+    if (skipToggleGroups && isInsideToggleGroup(obj, group)) return;
+    if (!isAtlasTransparentDecal(obj.material)) return;
+    meshes.push(obj);
+  });
+  if (meshes.length < 2) return 0;
+
+  const cell = 256;
+  const cols = Math.ceil(Math.sqrt(meshes.length));
+  const rows = Math.ceil(meshes.length / cols);
+  const canvas = document.createElement('canvas');
+  canvas.width = cols * cell;
+  canvas.height = rows * cell;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const geos = [];
+  const kept = [];
+  meshes.forEach((mesh, index) => {
+    const image = mesh.material.map?.image;
+    if (!image) return;
+    const col = index % cols;
+    const row = Math.floor(index / cols);
+    ctx.drawImage(image, col * cell, row * cell, cell, cell);
+    const geo = prepareGeometry(mesh, group);
+    if (!geo) return;
+    const uv = geo.getAttribute('uv');
+    const pad = 0.5 / cell;
+    const scaleU = (1 - pad * 2) / cols;
+    const scaleV = (1 - pad * 2) / rows;
+    const offsetU = col / cols + pad / cols;
+    const offsetV = 1 - (row + 1) / rows + pad / rows;
+    for (let i = 0; i < uv.count; i++) {
+      const u = THREE.MathUtils.clamp(uv.getX(i), 0, 1);
+      const v = THREE.MathUtils.clamp(uv.getY(i), 0, 1);
+      uv.setXY(i, offsetU + u * scaleU, offsetV + v * scaleV);
+    }
+    uv.needsUpdate = true;
+    geos.push(geo);
+    kept.push(mesh);
+  });
+  if (geos.length < 2) {
+    geos.forEach((g) => g.dispose());
+    return 0;
+  }
+  const merged = mergeGeometries(geos, false);
+  geos.forEach((g) => g.dispose());
+  if (!merged) return 0;
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  texture.needsUpdate = true;
+  const material = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: texture,
+    transparent: true,
+    alphaTest: 0.04,
+    depthWrite: false,
+    roughness: 0.55,
+    metalness: 0.04,
+  });
+  material.name = 'transparentDecalAtlas';
+  const mesh = new THREE.Mesh(merged, material);
+  mesh.castShadow = false;
+  mesh.receiveShadow = kept.some((src) => src.receiveShadow);
+  mesh.name = 'merged_transparent_decal_atlas';
+  group.add(mesh);
+  kept.forEach((src) => {
+    src.parent?.remove(src);
+    src.geometry?.dispose();
+  });
+  return 1;
+}
+
+function isAtlasTransparentDecal(material) {
+  if (!material || Array.isArray(material)) return false;
+  if (material.type !== 'MeshStandardMaterial') return false;
+  if (!material.map || !material.transparent || material.opacity < 1) return false;
+  if (material.userData?.livery) return false;
+  if (material.emissive && material.emissive.getHex() !== 0) return false;
+  return true;
 }
 
 function isAtlasDecal(material) {

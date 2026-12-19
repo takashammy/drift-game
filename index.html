@@ -102,7 +102,23 @@
       border: 1px solid var(--hud-line);
       font-size: 12px;
     }
-    .slot-pick[hidden], .popup-row[hidden] { display: none; }
+    .slot-pick[hidden], .popup-row[hidden], .paint-pick[hidden] { display: none; }
+    .paint-pick { display: inline-flex; align-items: center; gap: 4px; }
+    .paint-swatch {
+      width: 16px;
+      height: 16px;
+      border-radius: 4px;
+      border: 1px solid rgba(255,255,255,0.35);
+      background: #f5c800;
+    }
+    .paint-pick input[type="color"] {
+      width: 28px;
+      height: 22px;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      cursor: pointer;
+    }
     .popup-row {
       display: flex;
       gap: 6px;
@@ -316,6 +332,10 @@
       <span>P1</span>
       <select id="p1-car"></select>
       <button id="p1-livery" type="button">Rally</button>
+      <label class="paint-pick" id="p1-paint" hidden>
+        <span class="paint-swatch" id="p1-paint-swatch"></span>
+        <input id="p1-paint-color" type="color" value="#f5c800" />
+      </label>
     </div>
     <div class="popup-row" id="p1-popup" hidden>
       <span>P1 Pop-Ups</span>
@@ -328,6 +348,10 @@
       <span>P2</span>
       <select id="p2-car"></select>
       <button id="p2-livery" type="button">Rally</button>
+      <label class="paint-pick" id="p2-paint" hidden>
+        <span class="paint-swatch" id="p2-paint-swatch"></span>
+        <input id="p2-paint-color" type="color" value="#f5c800" />
+      </label>
     </div>
     <div class="popup-row" id="p2-popup" hidden>
       <span>P2 Pop-Ups</span>
