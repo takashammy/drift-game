@@ -184,6 +184,26 @@ export const CAR_PHYSICS_OVERRIDES = {
     handbrakeForceN: 7400,
     dragCoeff: 0.32,
   },
+  skylineR32: {
+    id: 'skylineR32',
+    massKg: 1430,
+    yawInertia: 2360,
+    wheelbase: 2.615,
+    trackFront: 1.484,
+    trackRear: 1.484,
+    cgHeight: 0.45,
+    wheelRadius: 0.318,
+    powerHp: 320,
+    torqueNm: 380,
+    drivetrain: 'AWD',
+    centerDiffRearBias: 0.72,
+    maxSteerDeg: 36,
+    redlineRpm: 8200,
+    shiftUpRpm: 7600,
+    brakeForceN: 14800,
+    handbrakeForceN: 7900,
+    dragCoeff: 0.34,
+  },
 };
 
 export const INPUT_LIMITS = {

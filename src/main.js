@@ -146,7 +146,7 @@ function createPlayer(slot, carId) {
     input: { steer: 0, throttle: 0, brake: 0, handbrake: 0, source: 'KEYBOARD' },
     livery: profile.livery,
     tires: profile.tireSetup,
-    lightPod: true,
+    lightPod: carId !== 'skylineR32',
     preset: 'rally',
     headlightMode: profile.headlightMode || 'up',
     carbonHood: !!profile.carbonHood,
@@ -177,6 +177,7 @@ function carLabel(id) {
     ae86Trueno: 'AE86 Trueno',
     rx7FD3S: 'RX-7 FD3S',
     caymanGT4: '718 Cayman GT4',
+    skylineR32: 'Skyline GT-R R32',
   }[id] || id;
 }
 
@@ -185,7 +186,7 @@ function tuningForCar(carId, presetName) {
   const spec = CAR_PHYSICS_OVERRIDES[carId];
   if (!spec) return tuning;
   if (spec.centerDiffRearBias != null) tuning.centerDiffRearBias = spec.centerDiffRearBias;
-  if (spec.maxSteerDeg != null && (spec.centerDiffRearBias ?? 0) >= 0.95) tuning.maxSteerDeg = spec.maxSteerDeg;
+  if (spec.maxSteerDeg != null && ((spec.centerDiffRearBias ?? 0) >= 0.95 || carId === 'skylineR32')) tuning.maxSteerDeg = spec.maxSteerDeg;
   if ((spec.centerDiffRearBias ?? 0) >= 0.95) tuning.driftAssist = Math.max(tuning.driftAssist, 0.46);
   return tuning;
 }
@@ -213,6 +214,7 @@ function refreshPopupControls() {
     });
     refreshPaintControls(player);
     refreshCaymanControls();
+    refreshSkylineControls();
     refreshTireControls();
     const carbon = document.getElementById(player.slot === 1 ? 'p1-carbon' : 'p2-carbon');
     if (carbon) {
@@ -437,6 +439,7 @@ function swapCar(player, carId) {
   player.tires = profile.tireSetup;
   player.carbonHood = !!profile.carbonHood;
   player.headlightMode = profile.headlightMode || 'up';
+  player.lightPod = carId !== 'skylineR32';
   player.carRig = loadCar(carId);
   scene.add(player.carRig.root);
   player.carRig.optimizeStaticChassis();
@@ -785,6 +788,7 @@ function updatePlayerJuice(player, dt) {
     audio.backfire();
   }
   if (lifted && player.carId === 'evoVI') audio.blowOff();
+  if (lifted && player.carId === 'skylineR32') audio.wastegate();
   if (telemetry.gutterHooked && !player.prevGutter) audio.gutterClunk();
   if (telemetry.gear !== player.prevGear) audio.gearShift();
   if (telemetry.wallHitImpulse > 1.2 && player.prevWall <= 1.2) audio.guardrail();
@@ -852,8 +856,10 @@ const SPOILER_OPTIONS = {
   ae86Trueno: [['oem', 'OEM Lip'], ['trd', 'TRD Ducktail']],
   rx7FD3S: [['spec99', 'Spec 99'], ['oem', 'OEM'], ['gt', 'GT Wing']],
   caymanGT4: [['gt4', 'OEM GT4'], ['gt4rs', 'GT4 RS'], ['touring', 'Touring Lip']],
+  skylineR32: [['nismo', 'Nismo Double'], ['oem', 'OEM Arch'], ['lip', 'Stealth Lip']],
 };
-const PAINT_SWATCHES = ['#c8c9c4', '#f1f5f9', '#f5c800', '#c8102e', '#1d4ed8', '#111827'];
+const PAINT_SWATCHES = ['#4b515a', '#c8c9c4', '#f1f5f9', '#f5c800', '#c8102e', '#1d4ed8', '#111827'];
+const SKYLINE_WHEELS = { tarmac: 'OEM 16" Gun', gravel: 'TE37 17" Brz', snow: 'Gr.A 18" Wht' };
 
 function persistPlayer(player) {
   saveProfile(player.carId, {
@@ -1033,14 +1039,14 @@ function refreshGaragePanel() {
     button.addEventListener('click', onClick);
     visuals.appendChild(button);
   };
-  addVisual(player.livery === 'rally' ? 'Livery Rally' : 'Livery Clean', player.livery === 'rally', () => {
+  addVisual(liveryLabel(player), player.livery === 'rally', () => {
     player.livery = player.livery === 'rally' ? 'clean' : 'rally';
     persistPlayer(player);
     applyRigVisuals(garageRig, player);
     refreshGaragePanel();
   });
   for (const tire of ['tarmac', 'gravel', 'snow']) {
-    addVisual(tire, player.tires === tire, () => {
+    addVisual(player.carId === 'skylineR32' ? SKYLINE_WHEELS[tire] : tire, player.tires === tire, () => {
       player.tires = tire;
       persistPlayer(player);
       applyRigVisuals(garageRig, player);
@@ -1068,6 +1074,13 @@ function refreshGaragePanel() {
     addVisual(player.carbonHood ? 'Carbon Hood On' : 'Carbon Hood', player.carbonHood, () => {
       player.carbonHood = !player.carbonHood;
       persistPlayer(player);
+      applyRigVisuals(garageRig, player);
+      refreshGaragePanel();
+    });
+  }
+  if (player.carId === 'skylineR32' && garageRig.setLightPod) {
+    addVisual(player.lightPod ? 'Nismo Hood Lip ON' : 'Nismo Hood Lip OFF', player.lightPod, () => {
+      player.lightPod = !player.lightPod;
       applyRigVisuals(garageRig, player);
       refreshGaragePanel();
     });
@@ -1262,6 +1275,26 @@ function bindUi() {
       player.spoiler = button.dataset.wing;
       player.carRig.setSpoiler(player.spoiler);
       refreshCaymanControls();
+      refreshSkylineControls();
+    });
+  });
+  document.querySelectorAll('[data-r32-wing]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const player = players[Number(button.dataset.slot) - 1];
+      if (player.carId !== 'skylineR32' || !player.carRig.setSpoiler) return;
+      player.spoiler = button.dataset.r32Wing;
+      player.carRig.setSpoiler(player.spoiler);
+      persistPlayer(player);
+      refreshSkylineControls();
+    });
+  });
+  document.querySelectorAll('[data-hood-lip]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const player = players[Number(button.dataset.slot) - 1];
+      if (player.carId !== 'skylineR32' || !player.carRig.setLightPod) return;
+      player.lightPod = !player.lightPod;
+      player.carRig.setLightPod(player.lightPod);
+      refreshSkylineControls();
     });
   });
   document.querySelectorAll('[data-caliper]').forEach((button) => {
@@ -1271,6 +1304,7 @@ function bindUi() {
       player.caliperMode = ((player.caliperMode || 0) + 1) % 3;
       player.carRig.setCaliperMode(player.caliperMode);
       refreshCaymanControls();
+      refreshSkylineControls();
     });
   });
   document.querySelectorAll('#mode-menu button').forEach((button) => {
@@ -1331,6 +1365,8 @@ function refreshTireControls() {
   for (const player of players) {
     document.querySelectorAll(`[data-slot="${player.slot}"][data-tire]`).forEach((button) => {
       button.classList.toggle('active', button.dataset.tire === player.tires);
+      if (player.carId === 'skylineR32') button.textContent = SKYLINE_WHEELS[button.dataset.tire];
+      else button.textContent = button.dataset.tire[0].toUpperCase() + button.dataset.tire.slice(1);
     });
   }
 }
@@ -1399,7 +1435,27 @@ function toggleLivery(player, buttonId) {
 
 function liveryLabel(player) {
   if (player.carId === 'caymanGT4') return player.livery === 'rally' ? 'Beckenbauer #12' : 'Clean Factory';
+  if (player.carId === 'skylineR32') return player.livery === 'rally' ? 'Calsonic #12 Gr.A' : 'Factory / Nismo';
   return player.livery === 'rally' ? 'Rally' : 'Clean';
+}
+
+function refreshSkylineControls() {
+  for (const player of players) {
+    const row = document.getElementById(player.slot === 1 ? 'p1-skyline' : 'p2-skyline');
+    if (!row) continue;
+    const show = player.carId === 'skylineR32' && (player.slot === 1 || splitScreen);
+    row.hidden = !show;
+    row.querySelectorAll('[data-r32-wing]').forEach((button) => {
+      button.classList.toggle('active', button.dataset.r32Wing === (player.spoiler || 'nismo'));
+    });
+    const lip = row.querySelector('[data-hood-lip]');
+    if (lip) {
+      lip.classList.toggle('active', !!player.lightPod);
+      lip.textContent = player.lightPod ? 'Nismo Hood Lip ON' : 'Nismo Hood Lip OFF';
+    }
+    const liveryButton = document.getElementById(player.slot === 1 ? 'p1-livery' : 'p2-livery');
+    if (liveryButton && player.carId === 'skylineR32') liveryButton.textContent = liveryLabel(player);
+  }
 }
 
 function refreshCaymanControls() {

@@ -4,6 +4,7 @@ const PROFILES = {
   ae86Trueno: { wave: 'sawtooth', wave2: 'square', base: 70, detune: 7, filter: 1600, turbo: 0, bov: false, rotary: false },
   rx7FD3S: { wave: 'sawtooth', wave2: 'sawtooth', base: 64, detune: 18, filter: 1900, turbo: 0.16, bov: false, rotary: true },
   caymanGT4: { wave: 'sawtooth', wave2: 'triangle', base: 52, detune: 3, filter: 1500, turbo: 0, bov: false, rotary: false },
+  skylineR32: { wave: 'sawtooth', wave2: 'triangle', base: 46, detune: 5, filter: 980, turbo: 0.34, bov: true, rotary: false, six: true },
 };
 
 export function createAudioEngine() {
@@ -124,7 +125,8 @@ export function createAudioEngine() {
       const rpm = Math.max(900, telemetry.rpm || 900);
       const hz = voice.profile.base + rpm * (voice.profile.rotary ? 0.045 : 0.028);
       voice.oscA.frequency.setTargetAtTime(hz, ctx.currentTime, 0.03);
-      voice.oscB.frequency.setTargetAtTime(hz * (voice.profile.rotary ? 2.01 : 1.5), ctx.currentTime, 0.03);
+      const harmonic = voice.profile.rotary ? 2.01 : voice.profile.six ? 3 : 1.5;
+      voice.oscB.frequency.setTargetAtTime(hz * harmonic, ctx.currentTime, 0.03);
       const load = 0.03 + (player.input?.throttle || 0) * 0.07;
       voice.gain.gain.setTargetAtTime(splitScreen ? load * 0.7 : load, ctx.currentTime, 0.04);
       voice.filter.frequency.setTargetAtTime(voice.profile.filter + rpm * 0.08, ctx.currentTime, 0.05);
@@ -215,6 +217,11 @@ export function createAudioEngine() {
     gearShift: () => blip(90, 0.06, 'triangle', 0.07),
     guardrail: () => noiseBurst(0.16, 0.16, 500),
     blowOff: () => noiseBurst(0.12, 0.1, 2400),
+    wastegate: () => {
+      noiseBurst(0.05, 0.07, 2800);
+      noiseBurst(0.04, 0.05, 3400);
+      noiseBurst(0.06, 0.04, 2200);
+    },
   };
 }
 

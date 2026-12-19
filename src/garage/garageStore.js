@@ -13,6 +13,7 @@ const DEFAULT_SPOILER = {
   ae86Trueno: 'oem',
   rx7FD3S: 'spec99',
   caymanGT4: 'gt4',
+  skylineR32: 'nismo',
 };
 
 function clampTier(value) {
@@ -25,7 +26,7 @@ export function defaultProfile(carId) {
   return {
     carId,
     paintHex: undefined,
-    livery: 'rally',
+    livery: carId === 'skylineR32' ? 'clean' : 'rally',
     tireSetup: 'gravel',
     spoiler: DEFAULT_SPOILER[carId],
     caliperMode: 0,
@@ -44,7 +45,7 @@ function normalizeProfile(carId, raw) {
   return {
     carId,
     paintHex: typeof src.paintHex === 'string' ? src.paintHex : undefined,
-    livery: src.livery === 'clean' ? 'clean' : 'rally',
+    livery: src.livery === 'clean' || src.livery === 'rally' ? src.livery : base.livery,
     tireSetup: ['tarmac', 'gravel', 'snow'].includes(src.tireSetup) ? src.tireSetup : base.tireSetup,
     spoiler: typeof src.spoiler === 'string' ? src.spoiler : base.spoiler,
     caliperMode: Number.isFinite(Number(src.caliperMode)) ? Number(src.caliperMode) : 0,

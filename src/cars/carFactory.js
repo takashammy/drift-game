@@ -6,9 +6,10 @@ import * as evoVI from './models/evoVI.js';
 import * as ae86Trueno from './models/ae86Trueno.js';
 import * as rx7FD3S from './models/rx7FD3S.js';
 import * as caymanGT4 from './models/caymanGT4.js';
+import * as skylineR32 from './models/skylineR32.js';
 
-const CARS = { impreza555, evoVI, ae86Trueno, rx7FD3S, caymanGT4 };
-const TOGGLE_GROUP = /^(wingGrpA|wingWRC97|wingBiplane|wingLow|lightPodGroup|wingOemLip|wingTrdDucktail|wingSpec99|wingOem|wingGT|wingGT4|wingGT4RS|beckenbauerGroup|PopUpHeadlight_Left|PopUpHeadlight_Right|CibieFogLights|carbonHoodMesh|redSunsGroup|platesGroup)$/;
+const CARS = { impreza555, evoVI, ae86Trueno, rx7FD3S, caymanGT4, skylineR32 };
+const TOGGLE_GROUP = /^(wingGrpA|wingWRC97|wingBiplane|wingLow|lightPodGroup|wingOemLip|wingTrdDucktail|wingSpec99|wingOem|wingGT|wingGT4|wingGT4RS|beckenbauerGroup|PopUpHeadlight_Left|PopUpHeadlight_Right|CibieFogLights|carbonHoodMesh|redSunsGroup|platesGroup|wingOemArch|nismoBootLip|nismoHoodLip|calsonicGroup|groupACage)$/;
 
 export function loadCar(carId) {
   const mod = CARS[carId];
