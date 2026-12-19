@@ -96,6 +96,7 @@ const selection = getSelection();
 const players = [createPlayer(1, selection.p1), createPlayer(2, selection.p2)];
 const garage = createGarageScene(renderer);
 let garageOpen = false;
+let garageShutterOpen = true;
 let paused = false;
 let quality = 'high';
 let shadowFrame = 0;
@@ -1108,7 +1109,9 @@ function refreshGaragePanel() {
   setSlider('g-tune-ride', 'g-val-ride', player.tuning.rideHeightOffset, 2);
   setSlider('g-tune-brake', 'g-val-brake', player.tuning.brakeBiasFront, 2);
   setSlider('g-tune-final', 'g-val-final', player.tuning.finalDrive, 2);
-  document.getElementById('garage-mood').textContent = garage.getMood() === 'midnight' ? 'Midnight Touge Bay' : 'WRC Service Park';
+  document.getElementById('garage-mood').textContent = garage.getMood() === 'touge' ? 'Midnight Touge Shop' : 'WRC Service Bay';
+  document.getElementById('garage-shutter').textContent = garageShutterOpen ? 'Bay Shutter: Open' : 'Bay Shutter: Closed';
+  document.getElementById('garage-spin').textContent = garage.getSpinEnabled() ? 'Turntable Spin: ON' : 'Turntable Spin: OFF';
 }
 
 function setGaragePaint(hex) {
@@ -1124,7 +1127,16 @@ function bindGarageUi() {
   document.getElementById('garage-toggle').addEventListener('click', () => setGarageOpen(!garageOpen));
   document.getElementById('garage-back').addEventListener('click', () => setGarageOpen(false));
   document.getElementById('garage-mood').addEventListener('click', () => {
-    garage.setMood(garage.getMood() === 'wrc' ? 'midnight' : 'wrc');
+    garage.setTheme(garage.getMood() === 'wrc' ? 'touge' : 'wrc');
+    refreshGaragePanel();
+  });
+  document.getElementById('garage-shutter').addEventListener('click', () => {
+    garageShutterOpen = !garageShutterOpen;
+    garage.setShutterOpen(garageShutterOpen);
+    refreshGaragePanel();
+  });
+  document.getElementById('garage-spin').addEventListener('click', () => {
+    garage.setSpinEnabled(!garage.getSpinEnabled());
     refreshGaragePanel();
   });
   document.getElementById('garage-reset').addEventListener('click', () => {
