@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { disposeObject3D } from '../engine/dispose.js';
 import { buildPacenotes, nextCornerFrom } from './pacenotes.js';
 import {
@@ -49,11 +50,11 @@ export function loadStage(stage) {
   const group = new THREE.Group();
   group.name = stage.id || 'Stage';
 
-  group.add(buildTerrain(samples, stage));
-  group.add(buildRoad(samples, stage));
+  const surfaceMeshes = [buildTerrain(samples, stage), buildRoad(samples, stage)];
   const gutterMesh = buildGutter(samples, stage);
-  if (gutterMesh) group.add(gutterMesh);
-  group.add(buildLaneMarks(samples, stage));
+  if (gutterMesh) surfaceMeshes.push(gutterMesh);
+  surfaceMeshes.push(buildLaneMarks(samples, stage));
+  group.add(mergeSurfaceMeshes(surfaceMeshes));
   addBiomeProps(group, samples, stage);
 
   const start = samples[Math.min(2, samples.length - 1)];
@@ -531,6 +532,26 @@ function pushEdge(positions, colors, normals, sample, lat, bank, color) {
   positions.push(sample.x + sample.leftX * lat, sample.y + lat * bank, sample.z + sample.leftZ * lat);
   colors.push(...color);
   normals.push(0, 1, 0);
+}
+
+function mergeSurfaceMeshes(meshes) {
+  const geos = meshes.map((mesh) => {
+    const geo = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+    if (!geo.getAttribute('normal')) geo.computeVertexNormals();
+    if (!geo.getAttribute('uv')) {
+      const count = geo.getAttribute('position').count;
+      geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+    }
+    mesh.geometry.dispose();
+    return geo;
+  });
+  const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
+  if (geos.length > 1) geos.forEach((geo) => geo.dispose());
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.02 });
+  const mesh = new THREE.Mesh(merged || geos[0], material);
+  mesh.name = 'StageSurface';
+  mesh.receiveShadow = true;
+  return mesh;
 }
 
 function meshFrom(positions, colors, normals, indices, name, roughness) {

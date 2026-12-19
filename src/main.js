@@ -507,6 +507,7 @@ function switchTrack(nextId, force = false) {
         ? buildHighCraftHarunaStage(customGpxDef)
         : loadStage(STAGES[nextId]);
   scene.add(track.group);
+  applyRoadsideShadows();
   spawnName = track.spawns.start ? 'start' : 'skidpad';
   const wantNight = !!track.stage?.defaultNight;
   if (wantNight !== night) {
@@ -613,8 +614,19 @@ function toggleFullscreen() {
 function setQuality(next) {
   quality = next === 'eco' ? 'eco' : 'high';
   applyShadowQuality(renderer, lights, quality);
+  applyRoadsideShadows();
   const button = document.getElementById('quality-toggle');
   if (button) button.textContent = quality === 'eco' ? 'Eco 2P' : 'High';
+}
+
+function applyRoadsideShadows() {
+  const cast = quality !== 'eco';
+  track.group?.traverse((obj) => {
+    if (!obj.isInstancedMesh) return;
+    if (obj.userData.castShadowWanted == null) obj.userData.castShadowWanted = obj.castShadow;
+    const small = obj.userData.smallRoadside === true;
+    obj.castShadow = (!cast && small) ? false : obj.userData.castShadowWanted;
+  });
 }
 
 function setSplitScreen(on) {

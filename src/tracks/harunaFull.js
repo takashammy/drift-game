@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const STAGE_CONFIG = {
   roadWidth: 8.0,
@@ -376,6 +377,282 @@ function createTougeTextures() {
 //    - Tight ±88m triangle-culled corridor terrain (zero wasted distant map!)
 //    - Works for BOTH built-in Gunma Route 33 AND any user-imported .GPX!
 // =========================================================================
+function mergeStaticLandmarks(root) {
+  root.updateMatrixWorld(true);
+  const buckets = new Map();
+  const doomed = [];
+  root.traverse((obj) => {
+    if (!obj.isMesh || !obj.geometry || Array.isArray(obj.material)) return;
+    const mat = obj.material;
+    const live = mat.transparent || mat.emissiveMap || mat.isMeshBasicMaterial
+      || ((mat.emissiveIntensity || 0) > 0.15 && mat.emissive && mat.emissive.getHex() !== 0);
+    if (live) return;
+    const geo = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone();
+    if (!geo.getAttribute('position')) return;
+    if (!geo.getAttribute('normal')) geo.computeVertexNormals();
+    if (!geo.getAttribute('uv')) {
+      const count = geo.getAttribute('position').count;
+      geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+    }
+    Object.keys(geo.attributes).forEach((name) => {
+      if (name !== 'position' && name !== 'normal' && name !== 'uv') geo.deleteAttribute(name);
+    });
+    geo.applyMatrix4(obj.matrixWorld);
+    const key = mat.uuid;
+    if (!buckets.has(key)) buckets.set(key, { mat, geos: [], castShadow: false, receiveShadow: false });
+    const bucket = buckets.get(key);
+    bucket.geos.push(geo);
+    bucket.castShadow = bucket.castShadow || obj.castShadow;
+    bucket.receiveShadow = bucket.receiveShadow || obj.receiveShadow;
+    doomed.push(obj);
+  });
+  doomed.forEach((mesh) => {
+    mesh.parent?.remove(mesh);
+    mesh.geometry?.dispose();
+  });
+  buckets.forEach(({ mat, geos, castShadow, receiveShadow }) => {
+    const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
+    if (!merged) {
+      geos.forEach((geo, index) => {
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.castShadow = castShadow;
+        mesh.receiveShadow = receiveShadow;
+        root.add(mesh);
+      });
+      return;
+    }
+    if (geos.length > 1) geos.forEach((geo) => geo.dispose());
+    const mesh = new THREE.Mesh(merged, mat);
+    mesh.castShadow = castShadow;
+    mesh.receiveShadow = receiveShadow;
+    mesh.name = 'merged_landmark';
+    root.add(mesh);
+  });
+}
+
+function bakeInstancedByMaterial(root, predicate) {
+  const buckets = new Map();
+  root.traverse((obj) => {
+    if (!obj.isInstancedMesh || !predicate(obj)) return;
+    const key = obj.material.uuid;
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(obj);
+  });
+  const matrix = new THREE.Matrix4();
+  buckets.forEach((instances) => {
+    if (instances.length < 2 && instances[0].count < 2) return;
+    const geos = [];
+    instances.forEach((inst) => {
+      for (let i = 0; i < inst.count; i += 1) {
+        inst.getMatrixAt(i, matrix);
+        const geo = inst.geometry.index ? inst.geometry.toNonIndexed() : inst.geometry.clone();
+        if (!geo.getAttribute('normal')) geo.computeVertexNormals();
+        if (!geo.getAttribute('uv')) {
+          const count = geo.getAttribute('position').count;
+          geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+        }
+        Object.keys(geo.attributes).forEach((name) => {
+          if (name !== 'position' && name !== 'normal' && name !== 'uv') geo.deleteAttribute(name);
+        });
+        geo.applyMatrix4(matrix);
+        geos.push(geo);
+      }
+    });
+    const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
+    if (!merged) {
+      geos.forEach((geo) => geo.dispose());
+      return;
+    }
+    if (geos.length > 1) geos.forEach((geo) => geo.dispose());
+    const mesh = new THREE.Mesh(merged, instances[0].material);
+    mesh.castShadow = instances.some((inst) => inst.castShadow);
+    mesh.receiveShadow = instances.some((inst) => inst.receiveShadow);
+    mesh.name = 'baked_instanced';
+    root.add(mesh);
+    instances.forEach((inst) => {
+      inst.parent?.remove(inst);
+      inst.dispose();
+    });
+  });
+}
+
+function collapseLandmarkLeftovers(root) {
+  root.updateMatrixWorld(true);
+  const geos = [];
+  const doomed = [];
+  let castShadow = false;
+  let receiveShadow = false;
+  root.traverse((obj) => {
+    if (!obj.isMesh || obj.isInstancedMesh || !obj.geometry || Array.isArray(obj.material)) return;
+    const mat = obj.material;
+    if (!mat?.isMeshStandardMaterial || mat.map || mat.transparent || mat.emissiveMap) return;
+    if (mat.emissive && mat.emissive.getHex() !== 0 && (mat.emissiveIntensity ?? 1) > 0.12) return;
+    const geo = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone();
+    if (!geo.getAttribute('normal')) geo.computeVertexNormals();
+    const count = geo.getAttribute('position').count;
+    const colors = new Float32Array(count * 3);
+    for (let i = 0; i < count; i += 1) {
+      colors[i * 3] = mat.color.r;
+      colors[i * 3 + 1] = mat.color.g;
+      colors[i * 3 + 2] = mat.color.b;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    if (!geo.getAttribute('uv')) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+    geo.applyMatrix4(obj.matrixWorld);
+    geos.push(geo);
+    doomed.push(obj);
+    castShadow = castShadow || obj.castShadow;
+    receiveShadow = receiveShadow || obj.receiveShadow;
+  });
+  if (geos.length < 2) {
+    geos.forEach((geo) => geo.dispose());
+    return;
+  }
+  const merged = mergeGeometries(geos, false);
+  geos.forEach((geo) => geo.dispose());
+  if (!merged) return;
+  doomed.forEach((mesh) => {
+    mesh.parent?.remove(mesh);
+    mesh.geometry?.dispose();
+  });
+  const material = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.72, metalness: 0.12 });
+  const mesh = new THREE.Mesh(merged, material);
+  mesh.castShadow = castShadow;
+  mesh.receiveShadow = receiveShadow;
+  mesh.name = 'merged_landmark_vertex';
+  root.add(mesh);
+}
+
+function atlasLandmarkMaps(root) {
+  root.updateMatrixWorld(true);
+  const entries = [];
+  root.traverse((obj) => {
+    if (!obj.isMesh || !obj.geometry || Array.isArray(obj.material)) return;
+    const mat = obj.material;
+    if (!mat?.isMeshStandardMaterial || !mat.map?.image || mat.transparent || mat.emissiveMap) return;
+    entries.push(obj);
+  });
+  if (entries.length < 2) return;
+  const cell = 256;
+  const cols = Math.ceil(Math.sqrt(entries.length));
+  const rows = Math.ceil(entries.length / cols);
+  const canvas = document.createElement('canvas');
+  canvas.width = cols * cell;
+  canvas.height = rows * cell;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const geos = [];
+  entries.forEach((obj, index) => {
+    const col = index % cols;
+    const row = Math.floor(index / cols);
+    ctx.drawImage(obj.material.map.image, col * cell, row * cell, cell, cell);
+    const geo = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone();
+    if (!geo.getAttribute('normal')) geo.computeVertexNormals();
+    if (!geo.getAttribute('uv')) {
+      const count = geo.getAttribute('position').count;
+      geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+    }
+    const uv = geo.getAttribute('uv');
+    const pad = 1 / cell;
+    const scaleU = (1 - pad * 2) / cols;
+    const scaleV = (1 - pad * 2) / rows;
+    const offsetU = col / cols + pad / cols;
+    const offsetV = 1 - (row + 1) / rows + pad / rows;
+    for (let i = 0; i < uv.count; i += 1) {
+      const u = THREE.MathUtils.clamp(uv.getX(i), 0, 1);
+      const v = THREE.MathUtils.clamp(uv.getY(i), 0, 1);
+      uv.setXY(i, offsetU + u * scaleU, offsetV + v * scaleV);
+    }
+    Object.keys(geo.attributes).forEach((name) => {
+      if (name !== 'position' && name !== 'normal' && name !== 'uv') geo.deleteAttribute(name);
+    });
+    geo.applyMatrix4(obj.matrixWorld);
+    geos.push(geo);
+  });
+  const merged = mergeGeometries(geos, false);
+  geos.forEach((geo) => geo.dispose());
+  if (!merged) return;
+  entries.forEach((obj) => {
+    obj.parent?.remove(obj);
+    obj.geometry?.dispose();
+  });
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  const mesh = new THREE.Mesh(merged, new THREE.MeshStandardMaterial({ map: texture, roughness: 0.7, metalness: 0.05 }));
+  mesh.name = 'merged_landmark_atlas';
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  root.add(mesh);
+}
+
+function atlasHarunaSurfaces(root, materials) {
+  root.updateMatrixWorld(true);
+  const meshes = [];
+  root.traverse((obj) => {
+    if (obj.isMesh && materials.includes(obj.material) && obj.geometry) meshes.push(obj);
+  });
+  if (meshes.length < 2) return;
+  const cell = 256;
+  const cols = Math.ceil(Math.sqrt(materials.length));
+  const rows = Math.ceil(materials.length / cols);
+  const canvas = document.createElement('canvas');
+  canvas.width = cols * cell;
+  canvas.height = rows * cell;
+  const ctx = canvas.getContext('2d');
+  materials.forEach((mat, index) => {
+    const col = index % cols;
+    const row = Math.floor(index / cols);
+    if (mat.map?.image) ctx.drawImage(mat.map.image, col * cell, row * cell, cell, cell);
+  });
+  const geos = [];
+  meshes.forEach((mesh) => {
+    const index = materials.indexOf(mesh.material);
+    const map = mesh.material.map;
+    const geo = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+    if (!geo.getAttribute('normal')) geo.computeVertexNormals();
+    const uv = geo.getAttribute('uv');
+    const col = index % cols;
+    const row = Math.floor(index / cols);
+    const pad = 1 / cell;
+    const scaleU = (1 - pad * 2) / cols;
+    const scaleV = (1 - pad * 2) / rows;
+    const offsetU = col / cols + pad / cols;
+    const offsetV = 1 - (row + 1) / rows + pad / rows;
+    for (let i = 0; i < uv.count; i += 1) {
+      let u = uv.getX(i) * (map?.repeat.x ?? 1) + (map?.offset.x ?? 0);
+      let v = uv.getY(i) * (map?.repeat.y ?? 1) + (map?.offset.y ?? 0);
+      u -= Math.floor(u);
+      v -= Math.floor(v);
+      uv.setXY(i, offsetU + u * scaleU, offsetV + v * scaleV);
+    }
+    Object.keys(geo.attributes).forEach((name) => {
+      if (name !== 'position' && name !== 'normal' && name !== 'uv') geo.deleteAttribute(name);
+    });
+    geo.applyMatrix4(mesh.matrixWorld);
+    geos.push(geo);
+  });
+  const merged = mergeGeometries(geos, false);
+  geos.forEach((geo) => geo.dispose());
+  if (!merged) return;
+  meshes.forEach((mesh) => {
+    mesh.parent?.remove(mesh);
+    mesh.geometry?.dispose();
+  });
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  texture.needsUpdate = true;
+  const material = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.84, metalness: 0.04 });
+  material.name = 'harunaSurfaceAtlas';
+  const surface = new THREE.Mesh(merged, material);
+  surface.name = 'HarunaSurfaceAtlas';
+  surface.receiveShadow = true;
+  root.add(surface);
+  root.userData.surfaceAtlas = material;
+}
+
 function buildTougeStage(trackDef, sharedTex) {
   const tex = sharedTex;
   const group = new THREE.Group();
@@ -1286,6 +1563,25 @@ function buildTougeStage(trackDef, sharedTex) {
     return { hit: false, impulse: 0 };
   }
 
+  atlasHarunaSurfaces(group, [mats.asphalt, mats.gutter, mats.embankment]);
+  mergeStaticLandmarks(landmarks);
+  collapseLandmarkLeftovers(landmarks);
+  atlasLandmarkMaps(landmarks);
+  bakeInstancedByMaterial(group, (inst) => (
+    inst.material?.isMeshStandardMaterial
+    && !inst.material.map
+    && !inst.material.transparent
+    && !inst.instanceColor
+    && !(inst.material.emissive && inst.material.emissive.getHex() !== 0)
+    && (inst.material.color.getHex() === 0x3b4450 || inst.material.color.getHex() === 0xf97316)
+  ));
+  bakeInstancedByMaterial(group, (inst) => (
+    inst.material?.isMeshStandardMaterial
+    && inst.material.emissive
+    && inst.material.emissive.getHex() !== 0
+    && !inst.instanceColor
+  ));
+
   const startS = sStart.s;
   const stageSpan = Math.max(1, (totalLength - 36) - startS);
 
@@ -1362,6 +1658,7 @@ function buildTougeStage(trackDef, sharedTex) {
       terrainMesh.material.wireframe = on;
       mats.asphalt.wireframe = on;
       mats.gutter.wireframe = on;
+      if (group.userData.surfaceAtlas) group.userData.surfaceAtlas.wireframe = on;
     }
   };
 }
