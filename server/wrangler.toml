@@ -1,0 +1,12 @@
+name = "rally-touge-signal"
+main = "cloudflare-signal-worker.js"
+compatibility_date = "2026-01-15"
+
+[durable_objects]
+bindings = [
+  { name = "SIGNAL_ROOM", class_name = "SignalRoom" }
+]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["SignalRoom"]
