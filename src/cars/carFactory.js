@@ -4,9 +4,10 @@ import * as impreza555 from './models/impreza555.js';
 import * as evoVI from './models/evoVI.js';
 import * as ae86Trueno from './models/ae86Trueno.js';
 import * as rx7FD3S from './models/rx7FD3S.js';
+import * as caymanGT4 from './models/caymanGT4.js';
 
-const CARS = { impreza555, evoVI, ae86Trueno, rx7FD3S };
-const TOGGLE_GROUP = /^(wingGrpA|wingWRC97|wingBiplane|wingLow|lightPodGroup|wingOemLip|wingTrdDucktail|wingSpec99|wingOem|wingGT|PopUpHeadlight_Left|PopUpHeadlight_Right|CibieFogLights|carbonHoodMesh|redSunsGroup|platesGroup)$/;
+const CARS = { impreza555, evoVI, ae86Trueno, rx7FD3S, caymanGT4 };
+const TOGGLE_GROUP = /^(wingGrpA|wingWRC97|wingBiplane|wingLow|lightPodGroup|wingOemLip|wingTrdDucktail|wingSpec99|wingOem|wingGT|wingGT4|wingGT4RS|beckenbauerGroup|PopUpHeadlight_Left|PopUpHeadlight_Right|CibieFogLights|carbonHoodMesh|redSunsGroup|platesGroup)$/;
 
 export function loadCar(carId) {
   const mod = CARS[carId];
@@ -22,6 +23,8 @@ export function loadCar(carId) {
   forwardOptional(rig, 'setCarbonHood');
   forwardOptional(rig, 'updatePopUps');
   forwardOptional(rig, 'setBodyColor');
+  forwardOptional(rig, 'setSpoiler');
+  forwardOptional(rig, 'setCaliperMode');
   const originalSetTireSetup = rig.setTireSetup;
   rig.setTireSetup = (type) => {
     originalSetTireSetup(type);

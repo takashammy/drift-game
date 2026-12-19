@@ -155,6 +155,26 @@ export const CAR_PHYSICS_OVERRIDES = {
     handbrakeForceN: 7600,
     dragCoeff: 0.31,
   },
+  caymanGT4: {
+    id: 'caymanGT4',
+    massKg: 1420,
+    yawInertia: 1280,
+    wheelbase: 2.484,
+    trackFront: 1.536,
+    trackRear: 1.544,
+    cgHeight: 0.41,
+    wheelRadius: 0.34,
+    powerHp: 420,
+    torqueNm: 420,
+    drivetrain: 'MR',
+    centerDiffRearBias: 1.0,
+    maxSteerDeg: 34,
+    redlineRpm: 8000,
+    shiftUpRpm: 7400,
+    brakeForceN: 15600,
+    handbrakeForceN: 7400,
+    dragCoeff: 0.32,
+  },
 };
 
 export const INPUT_LIMITS = {

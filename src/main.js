@@ -121,6 +121,7 @@ function carLabel(id) {
     evoVI: 'Lancer Evo VI',
     ae86Trueno: 'AE86 Trueno',
     rx7FD3S: 'RX-7 FD3S',
+    caymanGT4: '718 Cayman GT4',
   }[id] || id;
 }
 
@@ -156,6 +157,7 @@ function refreshPopupControls() {
       button.classList.toggle('active', button.dataset.popup === (player.headlightMode || 'up'));
     });
     refreshPaintControls(player);
+    refreshCaymanControls();
     const carbon = document.getElementById(player.slot === 1 ? 'p1-carbon' : 'p2-carbon');
     if (carbon) {
       carbon.hidden = typeof player.carRig.setCarbonHood !== 'function';
@@ -316,6 +318,9 @@ function nextCarId(carId) {
 function swapCar(player, carId) {
   scene.remove(player.carRig.root);
   player.carId = carId;
+  player.paintHex = null;
+  player.spoiler = 'gt4';
+  player.caliperMode = 0;
   player.carRig = loadCar(carId);
   scene.add(player.carRig.root);
   player.carRig.optimizeStaticChassis();
@@ -343,6 +348,8 @@ function applyPlayerVisuals(player) {
   }
   if (player.carRig.setCarbonHood) player.carRig.setCarbonHood(!!player.carbonHood);
   if (player.paintHex && player.carRig.setBodyColor) player.carRig.setBodyColor(player.paintHex);
+  if (player.carRig.setSpoiler && player.carId === 'caymanGT4') player.carRig.setSpoiler(player.spoiler || 'gt4');
+  if (player.carRig.setCaliperMode) player.carRig.setCaliperMode(player.caliperMode || 0);
   player.carRig.setRideHeight(player.tuning.rideHeightOffset);
   player.carRig.setNightBeams(night);
   refreshPopupControls();
@@ -631,6 +638,24 @@ function bindUi() {
   document.getElementById('p2-carbon').addEventListener('click', () => toggleCarbon(players[1]));
   document.getElementById('p1-paint-color').addEventListener('input', (event) => applyPaint(players[0], event.target.value));
   document.getElementById('p2-paint-color').addEventListener('input', (event) => applyPaint(players[1], event.target.value));
+  document.querySelectorAll('[data-wing]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const player = players[Number(button.dataset.slot) - 1];
+      if (player.carId !== 'caymanGT4' || !player.carRig.setSpoiler) return;
+      player.spoiler = button.dataset.wing;
+      player.carRig.setSpoiler(player.spoiler);
+      refreshCaymanControls();
+    });
+  });
+  document.querySelectorAll('[data-caliper]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const player = players[Number(button.dataset.slot) - 1];
+      if (!player.carRig.setCaliperMode) return;
+      player.caliperMode = ((player.caliperMode || 0) + 1) % 3;
+      player.carRig.setCaliperMode(player.caliperMode);
+      refreshCaymanControls();
+    });
+  });
   document.querySelectorAll('#mode-menu button').forEach((button) => {
     button.addEventListener('click', () => beginMode(button.dataset.mode));
   });
@@ -666,7 +691,31 @@ function bindSlider(id, labelId, key, digits) {
 function toggleLivery(player, buttonId) {
   player.livery = player.livery === 'rally' ? 'clean' : 'rally';
   player.carRig.setLivery(player.livery);
-  document.getElementById(buttonId).textContent = player.livery === 'rally' ? 'Rally' : 'Clean';
+  document.getElementById(buttonId).textContent = liveryLabel(player);
+}
+
+function liveryLabel(player) {
+  if (player.carId === 'caymanGT4') return player.livery === 'rally' ? 'Beckenbauer #12' : 'Clean Factory';
+  return player.livery === 'rally' ? 'Rally' : 'Clean';
+}
+
+function refreshCaymanControls() {
+  for (const player of players) {
+    const row = document.getElementById(player.slot === 1 ? 'p1-cayman' : 'p2-cayman');
+    if (!row) continue;
+    const show = player.carId === 'caymanGT4' && (player.slot === 1 || splitScreen);
+    row.hidden = !show;
+    row.querySelectorAll('[data-wing]').forEach((button) => {
+      button.classList.toggle('active', button.dataset.wing === (player.spoiler || 'gt4'));
+    });
+    const caliper = row.querySelector('[data-caliper]');
+    if (caliper) {
+      const labels = ['PCCB Yellow', 'Guards Red', 'Satin Black'];
+      caliper.textContent = labels[player.caliperMode || 0];
+    }
+    const liveryButton = document.getElementById(player.slot === 1 ? 'p1-livery' : 'p2-livery');
+    if (liveryButton) liveryButton.textContent = liveryLabel(player);
+  }
 }
 
 function applyPreset(name) {

@@ -73,20 +73,22 @@ export function stepPhysics(vehicle, input, track, dt = 1 / RENDER_CONFIG.physic
   const frontGrip = surface.grip * (1 + longLoad);
   const rearGrip = surface.grip * (1 - longLoad * 0.85) * (1 - input.handbrake * 0.55);
 
+  const rearBias = THREE.MathUtils.clamp(tune.centerDiffRearBias, 0.3, 1);
+  const mr = spec.drivetrain === 'MR';
+  const fr = rearBias >= 0.95;
+  const frontGripTurn = mr ? frontGrip * 1.08 : frontGrip;
+  const rearGripDrive = fr && input.throttle > 0.28
+    ? rearGrip * THREE.MathUtils.lerp(1, mr ? 0.9 : 0.84, Math.min(1, input.throttle))
+    : rearGrip;
+
   const slipFront = Math.atan2(latSpeed + vehicle.yawRate * spec.wheelbase * 0.5, Math.max(2.2, Math.abs(fwdSpeed))) - steerRad;
   const slipRear = Math.atan2(latSpeed - vehicle.yawRate * spec.wheelbase * 0.5, Math.max(2.2, Math.abs(fwdSpeed)));
-  const fyFront = pacejka(slipFront, frontGrip, surface) * spec.massKg * 4.6;
+  const fyFront = pacejka(slipFront, frontGripTurn, surface) * spec.massKg * 4.6;
   const fyRear = pacejka(slipRear, rearGrip, surface) * spec.massKg * 4.6;
-
-  const rearBias = THREE.MathUtils.clamp(tune.centerDiffRearBias, 0.3, 1);
-  const fr = rearBias >= 0.95;
-  const rearGripDrive = fr && input.throttle > 0.28
-    ? rearGrip * THREE.MathUtils.lerp(1, 0.84, Math.min(1, input.throttle))
-    : rearGrip;
   const fyRearDrive = fr
     ? pacejka(slipRear, rearGripDrive, surface) * spec.massKg * 4.6
     : fyRear;
-  const yawGain = fr ? 0.32 : 0.18;
+  const yawGain = mr ? 0.26 : fr ? 0.32 : 0.18;
   const yawTorque =
     fyFront * spec.wheelbase * 0.5 -
     fyRearDrive * spec.wheelbase * 0.5 +
@@ -94,8 +96,9 @@ export function stepPhysics(vehicle, input, track, dt = 1 / RENDER_CONFIG.physic
 
   vehicle.yawRate += (yawTorque / spec.yawInertia) * dt;
   const counterSteer = fr && Math.sign(steerRad) !== 0 && Math.sign(steerRad) !== Math.sign(slipRear || steerRad);
-  const yawDamp = fr ? (counterSteer ? 1.15 : 1.55) : 1.8;
-  const yawDampCap = fr ? (counterSteer ? 0.2 : 0.24) : 0.28;
+  const highSpeed = Math.abs(fwdSpeed) > 28;
+  const yawDamp = mr ? (highSpeed ? 2.05 : 1.35) : fr ? (counterSteer ? 1.15 : 1.55) : 1.8;
+  const yawDampCap = mr ? (highSpeed ? 0.32 : 0.2) : fr ? (counterSteer ? 0.2 : 0.24) : 0.28;
   vehicle.yawRate *= 1 - Math.min(yawDampCap, yawDamp * dt);
 
   const assist = tune.driftAssist || 0;
@@ -176,8 +179,9 @@ function computeDriveForce(vehicle, input, fwdSpeed) {
   const wheelOmega = (fwdSpeed / spec.wheelRadius) * gearRatio * vehicle.tuning.finalDrive;
   const redline = spec.redlineRpm || REDLINE;
   vehicle.rpm = THREE.MathUtils.clamp(Math.abs(wheelOmega) * 9.55 + IDLE_RPM, IDLE_RPM, redline);
-  const peakRpm = spec.drivetrain === 'FR' ? 6200 : 4200;
-  const torqueCurve = 1 - Math.abs(vehicle.rpm - peakRpm) / (spec.drivetrain === 'FR' ? 11000 : 9000);
+  const na = spec.drivetrain === 'FR' || spec.drivetrain === 'MR';
+  const peakRpm = spec.drivetrain === 'MR' ? 6800 : na ? 6200 : 4200;
+  const torqueCurve = 1 - Math.abs(vehicle.rpm - peakRpm) / (na ? 11000 : 9000);
   const torque = spec.torqueNm * Math.max(0.35, torqueCurve) * input.throttle;
   const force = (torque * Math.abs(gearRatio) * vehicle.tuning.finalDrive) / spec.wheelRadius;
   if (vehicle.gear === 'R') return input.brake > 0.1 && fwdSpeed < 1.2 ? -force * 0.55 : 0;
