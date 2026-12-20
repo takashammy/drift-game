@@ -395,10 +395,10 @@ function handleHotkeys() {
   }
   if (consumeKey('KeyL')) {
     for (const player of activePlayers()) {
-      player.livery = player.livery === 'rally' ? 'clean' : 'rally';
+      player.livery = nextLivery(player);
       player.carRig.setLivery(player.livery);
       const button = document.getElementById(player.slot === 1 ? 'p1-livery' : 'p2-livery');
-      if (button) button.textContent = player.livery === 'rally' ? 'Rally' : 'Clean';
+      if (button) button.textContent = liveryLabel(player);
     }
   }
   if (consumeKey('KeyT')) {
@@ -851,10 +851,10 @@ function renderPairStatus(state) {
 }
 
 const SPOILER_OPTIONS = {
-  impreza555: [['grpA', 'Group A'], ['wrc97', 'WRC 97']],
-  evoVI: [['biplane', 'Biplane'], ['low', 'Low Wing']],
-  ae86Trueno: [['oem', 'OEM Lip'], ['trd', 'TRD Ducktail']],
-  rx7FD3S: [['spec99', 'Spec 99'], ['oem', 'OEM'], ['gt', 'GT Wing']],
+  impreza555: [['grpa', 'Group A'], ['wrc97', 'WRC 97'], ['lip', 'Clean Lip']],
+  evoVI: [['biplane', 'Biplane'], ['low', 'Low Wing'], ['lip', 'Stealth Lip']],
+  ae86Trueno: [['clean', 'Clean'], ['oem', 'OEM Lip'], ['trd', 'TRD Ducktail']],
+  rx7FD3S: [['clean', 'Clean'], ['spec99', 'Spec 99'], ['oem', 'OEM'], ['gt', 'GT Wing']],
   caymanGT4: [['gt4', 'OEM GT4'], ['gt4rs', 'GT4 RS'], ['touring', 'Touring Lip']],
   skylineR32: [['nismo', 'Nismo Double'], ['oem', 'OEM Arch'], ['lip', 'Stealth Lip']],
 };
@@ -1040,7 +1040,7 @@ function refreshGaragePanel() {
     visuals.appendChild(button);
   };
   addVisual(liveryLabel(player), player.livery === 'rally', () => {
-    player.livery = player.livery === 'rally' ? 'clean' : 'rally';
+    player.livery = nextLivery(player);
     persistPlayer(player);
     applyRigVisuals(garageRig, player);
     refreshGaragePanel();
@@ -1427,8 +1427,17 @@ function bindSlider(id, labelId, key, digits) {
   });
 }
 
+function nextLivery(player) {
+  if (player.carId === 'evoVI') {
+    if (player.livery === 'rally') return 'tme';
+    if (player.livery === 'tme') return 'clean';
+    return 'rally';
+  }
+  return player.livery === 'rally' ? 'clean' : 'rally';
+}
+
 function toggleLivery(player, buttonId) {
-  player.livery = player.livery === 'rally' ? 'clean' : 'rally';
+  player.livery = nextLivery(player);
   player.carRig.setLivery(player.livery);
   document.getElementById(buttonId).textContent = liveryLabel(player);
 }
@@ -1436,6 +1445,7 @@ function toggleLivery(player, buttonId) {
 function liveryLabel(player) {
   if (player.carId === 'caymanGT4') return player.livery === 'rally' ? 'Beckenbauer #12' : 'Clean Factory';
   if (player.carId === 'skylineR32') return player.livery === 'rally' ? 'Calsonic #12 Gr.A' : 'Factory / Nismo';
+  if (player.carId === 'evoVI') return player.livery === 'tme' ? 'Tommi Makinen' : player.livery === 'rally' ? 'Rally' : 'Clean';
   return player.livery === 'rally' ? 'Rally' : 'Clean';
 }
 

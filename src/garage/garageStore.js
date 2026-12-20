@@ -8,7 +8,7 @@ const BRAKE_GAIN = [1, 1.1, 1.2, 1.3];
 const TIRE_GRIP = [1, 1.05, 1.1, 1.15];
 
 const DEFAULT_SPOILER = {
-  impreza555: 'grpA',
+  impreza555: 'grpa',
   evoVI: 'biplane',
   ae86Trueno: 'oem',
   rx7FD3S: 'spec99',
@@ -45,9 +45,9 @@ function normalizeProfile(carId, raw) {
   return {
     carId,
     paintHex: typeof src.paintHex === 'string' ? src.paintHex : undefined,
-    livery: src.livery === 'clean' || src.livery === 'rally' ? src.livery : base.livery,
+    livery: src.livery === 'clean' || src.livery === 'rally' || src.livery === 'tme' ? src.livery : base.livery,
     tireSetup: ['tarmac', 'gravel', 'snow'].includes(src.tireSetup) ? src.tireSetup : base.tireSetup,
-    spoiler: typeof src.spoiler === 'string' ? src.spoiler : base.spoiler,
+    spoiler: typeof src.spoiler === 'string' ? (src.spoiler === 'grpA' ? 'grpa' : src.spoiler) : base.spoiler,
     caliperMode: Number.isFinite(Number(src.caliperMode)) ? Number(src.caliperMode) : 0,
     carbonHood: !!src.carbonHood,
     headlightMode: ['up', 'sleepy', 'down'].includes(src.headlightMode) ? src.headlightMode : 'up',
