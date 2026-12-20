@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23111827'/%3E%3Cpath d='M5 19.5 8.2 12h15.6L27 19.5v3.2H5z' fill='%23f5c542'/%3E%3Ccircle cx='10.5' cy='23' r='2.6' fill='%23f4f7fb'/%3E%3Ccircle cx='21.5' cy='23' r='2.6' fill='%23f4f7fb'/%3E%3C/svg%3E" />
+  <title>Rally Wheel Controller</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    html, body {
+      margin: 0; width: 100%; height: 100%; overflow: hidden;
+      background: #070b12; color: #f4f7fb;
+      font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+      touch-action: none; overscroll-behavior: none;
+    }
+    #app { position: fixed; inset: 0; }
+    #gate {
+      position: absolute; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 14px; padding: 24px;
+      background: radial-gradient(circle at top, #182338, #070b12 62%);
+      z-index: 5;
+    }
+    #gate.hidden { display: none; }
+    #room-input {
+      width: 140px; text-align: center; letter-spacing: 0.2em; font-size: 28px;
+      text-transform: uppercase; border: 0; border-radius: 10px; padding: 8px;
+      background: #121a28; color: #fff;
+    }
+    #connect-btn, #recenter, #haptics-toggle {
+      border: 0; border-radius: 12px; padding: 14px 18px; font-weight: 800;
+      background: #f5c542; color: #111; font-size: 16px;
+    }
+    #topbar {
+      position: absolute; top: 8px; left: 12px; right: 12px;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      z-index: 3;
+    }
+    #topbar button { padding: 8px 10px; font-size: 12px; }
+    #deadzone { width: 120px; }
+    #cluster {
+      position: absolute; left: 50%; top: 54%; transform: translate(-50%, -50%);
+      width: min(42vw, 360px); text-align: center;
+    }
+    #gear { font-size: 64px; font-weight: 900; line-height: 1; }
+    #speed { font-size: 28px; font-weight: 800; }
+    #rpm-bar { height: 10px; background: #1b2433; border-radius: 99px; overflow: hidden; margin: 8px 0; }
+    #rpm-bar > span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #4ade80, #f5c542, #ef4444); }
+    .pill { display: inline-block; margin: 3px; padding: 4px 8px; border-radius: 99px; background: #172033; font-size: 12px; }
+    #gutter {
+      display: none; margin-top: 8px; padding: 6px; border-radius: 8px;
+      background: #f5c542; color: #111; font-weight: 900;
+    }
+    #gutter.on { display: block; animation: pulse 0.6s ease-in-out infinite; }
+    @keyframes pulse { 50% { opacity: 0.55; } }
+    #shift-flash {
+      pointer-events: none; position: absolute; inset: 0; border: 0 solid #ef4444; opacity: 0;
+    }
+    #shift-flash.on { border-width: 10px; opacity: 1; }
+    .pad {
+      position: absolute; display: flex; align-items: center; justify-content: center;
+      font-weight: 900; letter-spacing: 0.04em;
+    }
+    #brake {
+      left: 16px; bottom: 16px; width: 28vw; height: 28vh; max-width: 220px;
+      border-radius: 18px; background: #3f1d24; color: #fecaca;
+    }
+    #handbrake {
+      left: 16px; bottom: calc(28vh + 28px); width: 28vw; height: 12vh; max-width: 220px;
+      border-radius: 14px; background: #7c4a12; color: #fde68a;
+    }
+    #throttle {
+      right: 16px; top: 18%; width: 16vw; height: 70%; max-width: 140px;
+      border-radius: 18px; background: #163524; color: #bbf7d0;
+      align-items: flex-end; padding-bottom: 16px;
+    }
+    #throttle i, #brake i {
+      position: absolute; left: 8px; right: 8px; bottom: 8px; height: 0;
+      background: rgba(255,255,255,0.18); border-radius: 12px;
+    }
+    .pad.active { filter: brightness(1.25); }
+    #steer-readout { font-size: 12px; color: #9aa8bb; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="gate">
+      <div>Landscape wheel</div>
+      <input id="room-input" maxlength="4" placeholder="ROOM" />
+      <button id="connect-btn" type="button">CONNECT &amp; CALIBRATE WHEEL</button>
+      <div id="gate-status">Hold the phone in landscape, then tap once.</div>
+    </div>
+    <div id="topbar">
+      <button id="recenter" type="button">RECENTER</button>
+      <label>Deadzone <input id="deadzone" type="range" min="3" max="5" step="0.5" value="4" /> <span id="deadzone-val">4°</span></label>
+      <button id="haptics-toggle" type="button">Haptics: ON</button>
+      <div id="ping">Ping -- ms</div>
+    </div>
+    <div id="cluster">
+      <div id="gear">N</div>
+      <div id="speed">0 km/h</div>
+      <div id="rpm-bar"><span id="rpm-fill"></span></div>
+      <div class="pill" id="drift">drift 0°</div>
+      <div class="pill" id="surface">tarmac</div>
+      <div id="steer-readout">steer 0.00</div>
+      <div id="gutter">GUTTER HOOK!</div>
+    </div>
+    <div id="brake" class="pad">BRAKE / REV<i></i></div>
+    <div id="handbrake" class="pad">HANDBRAKE / DRIFT</div>
+    <div id="throttle" class="pad">THROTTLE<i></i></div>
+    <div id="shift-flash"></div>
+  </div>
+  <script type="module" src="/src/net/rtcController.js"></script>
+</body>
+</html>

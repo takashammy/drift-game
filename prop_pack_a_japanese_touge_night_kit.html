@@ -1,0 +1,1271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Prop Pack A — Japanese Touge Night Kit (3D Asset Studio)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Three.js r170 ES Module Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #0a101d; color: #f8fafc;
+    }
+    #canvas-container { position: fixed; inset: 0; width: 100%; height: 100%; cursor: grab; }
+    #canvas-container:active { cursor: grabbing; }
+    .font-mono-tech { font-family: 'JetBrains Mono', monospace; }
+    .glass-dark {
+      background: rgba(11, 17, 30, 0.84);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
+    }
+    .btn-seg { transition: all 0.15s ease; }
+    .btn-seg.active {
+      background: #f59e0b; color: #090d16; font-weight: 800;
+      box-shadow: 0 2px 12px rgba(245, 158, 11, 0.35);
+    }
+    #hud-body::-webkit-scrollbar { width: 4px; }
+    #hud-body::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.22); border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <!-- 3D Viewport -->
+  <div id="canvas-container"></div>
+
+  <!-- Top-Left Collapsible Prop Pack Inspector -->
+  <aside id="hud-panel" class="fixed top-4 left-4 z-20 w-[318px] sm:w-[342px] max-w-[calc(100vw-2rem)] glass-dark rounded-2xl overflow-hidden">
+    <div class="px-4 py-3 flex items-start justify-between gap-2 border-b border-white/10">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="inline-block w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-amber-400/30"></span>
+          <span class="text-[10px] font-bold tracking-[0.16em] uppercase text-amber-400">Pack A · InstancedMesh Kit</span>
+        </div>
+        <h1 class="text-sm sm:text-base font-black tracking-tight text-white mt-0.5 leading-tight">
+          JAPANESE TOUGE NIGHT KIT
+        </h1>
+        <p class="text-[11px] text-slate-400 mt-0.5 font-medium">
+          Mt. Haruna · Irohazaka · Hakone Modular Props
+        </p>
+      </div>
+      <button id="btn-collapse" title="Collapse / Expand" class="p-1.5 rounded-lg bg-white/5 hover:bg-white/15 text-slate-300 hover:text-white transition shrink-0">
+        <svg id="icon-chevron" class="w-4 h-4 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+    </div>
+
+    <div id="hud-body" class="px-4 py-3 space-y-3 text-xs max-h-[calc(100vh-8.5rem)] overflow-y-auto">
+      <!-- Active Prop / Scene Telemetry Card -->
+      <div class="bg-white/[0.04] rounded-xl p-2.5 border border-white/10 space-y-1">
+        <div class="flex justify-between text-[11px]">
+          <span class="text-slate-400">Inspecting</span>
+          <span id="stat-focus" class="font-mono-tech font-bold text-amber-300">All 8 Prop Kits</span>
+        </div>
+        <div class="flex justify-between text-[11px]">
+          <span class="text-slate-400">Focus Budget</span>
+          <span id="stat-budget" class="font-mono-tech font-semibold text-white">-- tris</span>
+        </div>
+        <div class="flex justify-between text-[11px]">
+          <span class="text-slate-400">Scale Standard</span>
+          <span class="font-mono-tech font-semibold text-emerald-300">1.0u = 1.0m · Y=0 Base</span>
+        </div>
+        <div class="pt-1 mt-1 border-t border-white/10 flex justify-between text-[10px] text-slate-400">
+          <span>Scene Tris: <strong id="stat-tris" class="font-mono-tech text-white">--</strong></span>
+          <span>Draw Calls: <strong id="stat-draws" class="font-mono-tech text-emerald-400">--</strong></span>
+        </div>
+      </div>
+
+      <!-- Layout Mode: Catalog Grid vs Live Touge Hairpin Diorama -->
+      <div>
+        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-1.5">Presentation Mode</div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button data-layout="catalog" class="layout-btn btn-seg active py-1.5 rounded-lg bg-white/[0.07] hover:bg-white/[0.14] text-slate-200 text-[11px]">Catalog Grid</button>
+          <button data-layout="diorama" class="layout-btn btn-seg py-1.5 rounded-lg bg-white/[0.07] hover:bg-white/[0.14] text-slate-200 text-[11px]">Touge Diorama</button>
+        </div>
+      </div>
+
+      <!-- Lighting Mood Toggle -->
+      <div>
+        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-1.5">Lighting Mood</div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button data-mood="night" class="mood-btn btn-seg active py-1.5 rounded-lg bg-white/[0.07] hover:bg-white/[0.14] text-slate-200 text-[11px]">Midnight Touge</button>
+          <button data-mood="day" class="mood-btn btn-seg py-1.5 rounded-lg bg-white/[0.07] hover:bg-white/[0.14] text-slate-200 text-[11px]">Daylight Studio</button>
+        </div>
+      </div>
+
+      <!-- Inspection Toggles -->
+      <div>
+        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-1.5">Inspection Helpers</div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="btn-scale" class="btn-seg active py-1.5 rounded-lg bg-white/[0.07] hover:bg-white/[0.14] text-slate-200 text-[10px]">Car Scale Ghost: ON</button>
+          <button id="btn-wireframe" class="btn-seg py-1.5 rounded-lg bg-white/[0.07] hover:bg-white/[0.14] text-slate-200 text-[10px]">Wireframe: OFF</button>
+        </div>
+      </div>
+
+      <!-- Asset Checklist Breakdown -->
+      <div class="bg-white/[0.03] rounded-xl p-2.5 border border-white/10 space-y-1">
+        <div class="text-[10px] uppercase tracking-wider text-amber-400 font-bold mb-1">8 Modular Builders Included</div>
+        <div id="asset-list" class="space-y-1 text-[10px] font-mono-tech text-slate-300"></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Bottom Prop Focus Camera Bar -->
+  <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1.5 max-w-[calc(100vw-1.5rem)]">
+    <div class="glass-dark p-1.5 rounded-2xl flex flex-wrap items-center justify-center gap-1">
+      <button data-focus="all" class="focus-btn btn-seg active px-2.5 py-1.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.15] text-slate-200 text-[11px] font-semibold">Overview</button>
+      <button data-focus="guardrail" class="focus-btn btn-seg px-2.5 py-1.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.15] text-slate-200 text-[11px] font-semibold">1. W-Guardrail</button>
+      <button data-focus="mirror" class="focus-btn btn-seg px-2.5 py-1.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.15] text-slate-200 text-[11px] font-semibold">2. Apex Mirror</button>
+      <button data-focus="gutter" class="focus-btn btn-seg px-2.5 py-1.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.15] text-slate-200 text-[11px] font-semibold">3. Gutter Trench</button>
+      <button data-focus="lamp" class="focus-btn btn-seg px-2.5 py-1.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.15] text-slate-200 text-[11px] font-semibold">4. Sodium Lamp</button>
+      <button data-focus="signs" class="focus-btn btn-seg px-2.5 py-1.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.15] text-slate-200 text-[11px] font-semibold">5. Road Signs</button>
+      <button data-focus="wall" class="focus-btn btn-seg px-2.5 py-1.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.15] text-slate-200 text-[11px] font-semibold">6. Cliff Wall &amp; Net</button>
+      <button data-focus="landmark" class="focus-btn btn-seg px-2.5 py-1.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.15] text-slate-200 text-[11px] font-semibold">7. Start Landmark</button>
+      <button data-focus="foliage" class="focus-btn btn-seg px-2.5 py-1.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.15] text-slate-200 text-[11px] font-semibold">8. Cedars &amp; Valley</button>
+    </div>
+    <div class="text-[10px] text-slate-400 font-medium tracking-wide pointer-events-none">
+      Left-drag to orbit · Scroll to zoom · Right-drag to pan · Toggle Diorama to preview assembled hairpin
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODULAR PROP PACK A BUILDERS (Ready to extract to src/tracks/props/tougePackA.js)
+       1. createTougePropMaterials()
+       2. 8 Self-Contained Modular Prop Builders (1u = 1m, Y=0 ground pivot)
+       3. Catalog Grid & Assembled Touge Hairpin Diorama
+       ========================================================================= -->
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    // =========================================================================
+    // 1. SHARED PROCEDURAL TEXTURES & PBR MATERIALS FOR PROP PACK A
+    // =========================================================================
+    function createTougePropMaterials() {
+      const makeTex = (w, h, drawFn, repeat = false) => {
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        drawFn(c.getContext('2d'), w, h);
+        const t = new THREE.CanvasTexture(c);
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.anisotropy = 8;
+        if (repeat) { t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping; }
+        t.needsUpdate = true;
+        return t;
+      };
+
+      let seed = 8601;
+      const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+
+      // 1. Yellow/Black Hazard Pole Stripes (for Convex Hairpin Mirror)
+      const hazardPoleTex = makeTex(128, 512, (ctx, w, h) => {
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#111827';
+        for (let y = -w; y < h + w; y += 72) {
+          ctx.beginPath();
+          ctx.moveTo(0, y); ctx.lineTo(w, y + 36);
+          ctx.lineTo(w, y + 72); ctx.lineTo(0, y + 36);
+          ctx.closePath(); ctx.fill();
+        }
+      }, true);
+
+      // 2. Concrete U-Channel Drainage Gutter + Cast-Iron Storm Grate
+      const gutterConcreteTex = makeTex(512, 512, (ctx, w, h) => {
+        ctx.fillStyle = '#6f7782';
+        ctx.fillRect(0, 0, w, h);
+        for (let i = 0; i < 4500; i++) {
+          const v = 86 + Math.floor(rand() * 44);
+          ctx.fillStyle = `rgba(${v},${v + 2},${v + 4},0.35)`;
+          ctx.fillRect(rand() * w, rand() * h, 3, 3);
+        }
+        // Subtle mossy damp waterline stains inside bottom of drainage trench
+        const stain = ctx.createLinearGradient(0, 0, w, 0);
+        stain.addColorStop(0.0, 'rgba(30, 38, 28, 0.45)');
+        stain.addColorStop(0.5, 'rgba(22, 26, 22, 0.58)');
+        stain.addColorStop(1.0, 'rgba(30, 38, 28, 0.35)');
+        ctx.fillStyle = stain;
+        ctx.fillRect(0, 0, w, h);
+        // Expansion slab joints every 1m
+        ctx.strokeStyle = 'rgba(15, 20, 26, 0.72)';
+        ctx.lineWidth = 4;
+        for (let y = 0; y < h; y += 128) {
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+        }
+      }, true);
+
+      const stormGrateTex = makeTex(256, 512, (ctx, w, h) => {
+        ctx.fillStyle = '#181d24';
+        ctx.fillRect(0, 0, w, h);
+        // Heavy cast-iron grate frame & parallel drainage bars
+        ctx.fillStyle = '#5a6472';
+        ctx.fillRect(0, 0, w, 18); ctx.fillRect(0, h - 18, w, 18);
+        ctx.fillRect(0, 0, 16, h); ctx.fillRect(w - 16, 0, 16, h);
+        for (let y = 32; y < h - 20; y += 26) {
+          ctx.fillStyle = '#6d7785';
+          ctx.fillRect(16, y, w - 32, 11);
+          ctx.fillStyle = '#333b45';
+          ctx.fillRect(16, y + 11, w - 32, 4);
+        }
+        // Center longitudinal spine bar
+        ctx.fillStyle = '#7c8696';
+        ctx.fillRect(w * 0.46, 16, w * 0.08, h - 32);
+      });
+
+      // 3. Japanese Mountain Signage Set (4 Authentic Signs!)
+      const chevronSignTex = makeTex(256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#111827';
+        ctx.beginPath();
+        ctx.moveTo(w * 0.18, h * 0.10); ctx.lineTo(w * 0.52, h * 0.10);
+        ctx.lineTo(w * 0.86, h * 0.50); ctx.lineTo(w * 0.52, h * 0.90);
+        ctx.lineTo(w * 0.18, h * 0.90); ctx.lineTo(w * 0.50, h * 0.50);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#111827'; ctx.lineWidth = 10; ctx.strokeRect(5, 5, w - 10, h - 10);
+      });
+
+      // Yellow Diamond Hairpin Warning Sign (つづら折りあり)
+      const hairpinDiamondTex = makeTex(256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#111827'; ctx.lineWidth = 14;
+        ctx.strokeRect(12, 12, w - 24, h - 24);
+        // Rotated 45° icon inside diamond square (mesh will be rotated 45°)
+        ctx.save();
+        ctx.translate(w / 2, h / 2);
+        ctx.rotate(-Math.PI / 4);
+        ctx.strokeStyle = '#111827';
+        ctx.lineWidth = 22;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-26, 70);
+        ctx.lineTo(-26, 26);
+        ctx.lineTo(28, -4);
+        ctx.lineTo(-22, -34);
+        ctx.lineTo(18, -68);
+        ctx.stroke();
+        // Arrowhead
+        ctx.fillStyle = '#111827';
+        ctx.beginPath();
+        ctx.moveTo(34, -84); ctx.lineTo(2, -78); ctx.lineTo(26, -50);
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+      });
+
+      // Red-Ringed Japanese 40 km/h Speed Limit Sign
+      const speed40Tex = makeTex(256, 256, (ctx, w, h) => {
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath(); ctx.arc(w / 2, h / 2, 120, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 26;
+        ctx.beginPath(); ctx.arc(w / 2, h / 2, 102, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = '#1d4ed8';
+        ctx.font = '900 112px Inter, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('40', w / 2, h / 2 + 6);
+      });
+
+      // Japanese "減速 / 急カーブ" Mountain Warning Sub-Board
+      const mountainWarnTex = makeTex(256, 384, (ctx, w, h) => {
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#111827'; ctx.lineWidth = 12;
+        ctx.strokeRect(8, 8, w - 16, h - 16);
+        ctx.fillStyle = '#b91c1c';
+        ctx.fillRect(20, 22, w - 40, 88);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 52px "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('減 速', w / 2, 68);
+        ctx.fillStyle = '#111827';
+        ctx.font = '900 42px "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
+        ctx.fillText('急カーブ', w / 2, 178);
+        ctx.fillText('落石注意', w / 2, 248);
+        ctx.font = '800 30px Inter, sans-serif';
+        ctx.fillText('HAIRPIN AHEAD', w / 2, 326);
+      });
+
+      // Mirror Sub-Plaque "注意"
+      const mirrorSubTex = makeTex(256, 96, (ctx, w, h) => {
+        ctx.fillStyle = '#facc15'; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#111827'; ctx.lineWidth = 8; ctx.strokeRect(4, 4, w - 8, h - 8);
+        ctx.fillStyle = '#111827';
+        ctx.font = '900 50px "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('注  意', w / 2, h / 2 + 2);
+      });
+
+      // 4. Japanese Concrete Waffle/Crib Retaining Wall (法面保護工) + Mossy Rock Fill
+      const cribWallTex = makeTex(512, 512, (ctx, w, h) => {
+        // Dark damp mossy basalt rock behind concrete lattice
+        ctx.fillStyle = '#2d352e';
+        ctx.fillRect(0, 0, w, h);
+        for (let i = 0; i < 3600; i++) {
+          const g = 34 + Math.floor(rand() * 38);
+          ctx.fillStyle = `rgb(${g},${g + 8},${g - 2})`;
+          ctx.fillRect(rand() * w, rand() * h, 4 + rand() * 5, 4 + rand() * 5);
+        }
+        // Iconic reinforced-concrete grid lattice beams
+        ctx.strokeStyle = '#7e868f';
+        ctx.lineWidth = 34;
+        const step = 128;
+        for (let i = 0; i <= w; i += step) {
+          ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, h); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(w, i); ctx.stroke();
+        }
+        // Inner dark shadow bevel inside each concrete pocket
+        ctx.strokeStyle = 'rgba(12, 16, 20, 0.65)';
+        ctx.lineWidth = 8;
+        for (let y = 0; y < h; y += step) {
+          for (let x = 0; x < w; x += step) {
+            ctx.strokeRect(x + 21, y + 21, step - 42, step - 42);
+          }
+        }
+        // Subtle moss drip streaks down concrete beams
+        ctx.fillStyle = 'rgba(28, 48, 28, 0.34)';
+        for (let i = 0; i < 40; i++) {
+          ctx.fillRect(rand() * w, rand() * h, 10 + rand() * 14, 34 + rand() * 68);
+        }
+      }, true);
+
+      // Rockslide Steel Catch-Fence Wire Netting (Alpha-Masked!)
+      const rockNetTex = makeTex(256, 256, (ctx, w, h) => {
+        ctx.clearRect(0, 0, w, h);
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.78)';
+        ctx.lineWidth = 4;
+        const step = 28;
+        for (let x = -h; x < w + h; x += step) {
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + h, h); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(x, h); ctx.lineTo(x + h, 0); ctx.stroke();
+        }
+        // Horizontal tension steel cables
+        ctx.strokeStyle = 'rgba(203, 213, 225, 0.92)';
+        ctx.lineWidth = 5;
+        [0.12, 0.50, 0.88].forEach((fy) => {
+          ctx.beginPath(); ctx.moveTo(0, h * fy); ctx.lineTo(w, h * fy); ctx.stroke();
+        });
+      }, true);
+
+      // 5. Glowing Japanese Vending Machines (Hot Coffee & Cold Drinks)
+      const makeVendingTex = (headerHex, brandText, accentCol) => makeTex(256, 512, (ctx, w, h) => {
+        ctx.fillStyle = '#e5e9f0';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = headerHex;
+        ctx.fillRect(0, 0, w, 74);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 28px Inter, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(brandText, w / 2, 38);
+        // Illuminated drink showcase window
+        ctx.fillStyle = '#fffbeb';
+        ctx.fillRect(14, 86, w - 28, 226);
+        const palette = ['#dc2626', '#2563eb', '#16a34a', '#d97706', '#0ea5e9', '#111827', '#f59e0b'];
+        for (let r = 0; r < 3; r++) {
+          const ry = 102 + r * 68;
+          ctx.fillStyle = '#cbd5e1';
+          ctx.fillRect(18, ry + 50, w - 36, 8);
+          for (let c = 0; c < 7; c++) {
+            ctx.fillStyle = palette[(r * 7 + c) % palette.length];
+            ctx.fillRect(24 + c * 30, ry + 10, 20, 38);
+            ctx.fillStyle = 'rgba(255,255,255,0.6)';
+            ctx.fillRect(26 + c * 30, ry + 18, 16, 6);
+          }
+        }
+        // Cold (blue) & Hot (red) push-button strips
+        ctx.fillStyle = '#2563eb'; ctx.fillRect(18, 324, w * 0.50, 18);
+        ctx.fillStyle = '#dc2626'; ctx.fillRect(w * 0.54, 324, w * 0.38, 18);
+        // Coin mech + lit bill slot
+        ctx.fillStyle = '#334155'; ctx.fillRect(w - 64, 356, 44, 58);
+        ctx.fillStyle = accentCol; ctx.fillRect(w - 54, 364, 24, 10);
+        // Lower pickup chute
+        ctx.fillStyle = '#1e293b'; ctx.fillRect(24, 424, w - 48, 66);
+      });
+
+      // 6. Soft Radial Sodium Glow Pool & Halo Texture
+      const glowTex = makeTex(256, 256, (ctx, w, h) => {
+        const g = ctx.createRadialGradient(w / 2, h / 2, 4, w / 2, h / 2, w / 2);
+        g.addColorStop(0.00, 'rgba(255, 228, 160, 1.0)');
+        g.addColorStop(0.28, 'rgba(255, 174, 62, 0.58)');
+        g.addColorStop(0.65, 'rgba(245, 128, 28, 0.16)');
+        g.addColorStop(1.00, 'rgba(245, 120, 20, 0.0)');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+      });
+
+      // 7. Distant Valley City Skyline Billboard Strip (ultra-cheap 2-tri backdrop!)
+      const valleyCityTex = makeTex(1024, 256, (ctx, w, h) => {
+        ctx.clearRect(0, 0, w, h);
+        // Warm distant urban haze gradient rising from valley floor
+        const haze = ctx.createLinearGradient(0, h, 0, h * 0.12);
+        haze.addColorStop(0.0, 'rgba(255, 168, 68, 0.42)');
+        haze.addColorStop(0.4, 'rgba(245, 140, 56, 0.14)');
+        haze.addColorStop(1.0, 'rgba(15, 23, 42, 0.0)');
+        ctx.fillStyle = haze;
+        ctx.fillRect(0, 0, w, h);
+
+        // Twinkling road grids & scattered city lights
+        const cols = ['#ffcf70', '#ffaa3b', '#fff4d4', '#93c5fd', '#fb923c', '#f87171'];
+        for (let i = 0; i < 950; i++) {
+          const x = rand() * w;
+          const y = h * (0.28 + Math.pow(rand(), 0.72) * 0.70);
+          const r = 1.0 + rand() * 2.6;
+          ctx.fillStyle = cols[Math.floor(rand() * cols.length)];
+          ctx.globalAlpha = 0.35 + rand() * 0.65;
+          ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+        }
+        // Crisp distant highway light ribbons
+        ctx.globalAlpha = 0.85;
+        for (let r = 0; r < 3; r++) {
+          const baseY = h * (0.58 + r * 0.14);
+          for (let x = 20; x < w - 20; x += 22) {
+            ctx.fillStyle = r === 1 ? '#fde68a' : '#ffaa3b';
+            ctx.beginPath();
+            ctx.arc(x, baseY + Math.sin(x * 0.012 + r) * 14, 2.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.globalAlpha = 1.0;
+      });
+
+      // 8. Asphalt Diorama Strip Texture
+      const asphaltTex = makeTex(512, 512, (ctx, w, h) => {
+        ctx.fillStyle = '#242931'; ctx.fillRect(0, 0, w, h);
+        for (let i = 0; i < 6000; i++) {
+          const v = 24 + Math.floor(rand() * 34);
+          ctx.fillStyle = `rgba(${v},${v + 2},${v + 5},0.48)`;
+          ctx.fillRect(rand() * w, rand() * h, 2, 2);
+        }
+        ctx.fillStyle = 'rgba(235, 240, 248, 0.78)';
+        ctx.fillRect(w * 0.04, 0, w * 0.02, h);
+        ctx.fillRect(w * 0.94, 0, w * 0.02, h);
+        ctx.fillStyle = 'rgba(245, 178, 28, 0.92)';
+        ctx.fillRect(w * 0.486, 0, w * 0.028, h);
+      }, true);
+
+      return {
+        galvSteel: new THREE.MeshStandardMaterial({ color: 0xc2ccd6, metalness: 0.74, roughness: 0.34 }),
+        darkSteel: new THREE.MeshStandardMaterial({ color: 0x363f4b, metalness: 0.56, roughness: 0.48 }),
+        concrete: new THREE.MeshStandardMaterial({ color: 0x89919b, roughness: 0.88, metalness: 0.05 }),
+        gutterConcrete: new THREE.MeshStandardMaterial({ map: gutterConcreteTex, roughness: 0.88, metalness: 0.06 }),
+        stormGrate: new THREE.MeshStandardMaterial({ map: stormGrateTex, roughness: 0.58, metalness: 0.62 }),
+        hazardPole: new THREE.MeshStandardMaterial({ map: hazardPoleTex, roughness: 0.45, metalness: 0.25 }),
+        orangeHood: new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.32, metalness: 0.14 }),
+        mirrorGlass: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.96, roughness: 0.06 }),
+        mirrorSub: new THREE.MeshStandardMaterial({ map: mirrorSubTex, roughness: 0.35 }),
+        reflectorRed: new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xff2222, emissiveIntensity: 1.8, roughness: 0.2 }),
+        reflectorWhite: new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0xffffff, emissiveIntensity: 1.4, roughness: 0.2 }),
+        sodiumBulb: new THREE.MeshBasicMaterial({ color: 0xffd57e }),
+        sodiumHalo: new THREE.MeshBasicMaterial({
+          map: glowTex, color: 0xffb347, transparent: true, opacity: 0.72,
+          blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+        }),
+        sodiumPool: new THREE.MeshBasicMaterial({
+          map: glowTex, color: 0xffaa3b, transparent: true, opacity: 0.42,
+          blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2
+        }),
+        chevronSign: new THREE.MeshStandardMaterial({ map: chevronSignTex, emissive: 0x7a5c08, emissiveMap: chevronSignTex, emissiveIntensity: 0.42, roughness: 0.38 }),
+        hairpinSign: new THREE.MeshStandardMaterial({ map: hairpinDiamondTex, emissive: 0x6e4b06, emissiveMap: hairpinDiamondTex, emissiveIntensity: 0.38, roughness: 0.38 }),
+        speed40Sign: new THREE.MeshStandardMaterial({ map: speed40Tex, transparent: true, alphaTest: 0.2, emissive: 0x444444, emissiveMap: speed40Tex, emissiveIntensity: 0.28, roughness: 0.35 }),
+        warnSign: new THREE.MeshStandardMaterial({ map: mountainWarnTex, emissive: 0x6e5408, emissiveMap: mountainWarnTex, emissiveIntensity: 0.35, roughness: 0.40 }),
+        cribWall: new THREE.MeshStandardMaterial({ map: cribWallTex, roughness: 0.92, metalness: 0.04 }),
+        rockNet: new THREE.MeshStandardMaterial({ map: rockNetTex, transparent: true, alphaTest: 0.15, roughness: 0.55, metalness: 0.65, side: THREE.DoubleSide }),
+        vendingRed: new THREE.MeshStandardMaterial({ map: makeVendingTex('#b91c1c', 'HOT COFFEE', '#ef4444'), emissive: 0xffffff, emissiveMap: makeVendingTex('#b91c1c', 'HOT COFFEE', '#ef4444'), emissiveIntensity: 0.95, roughness: 0.25 }),
+        vendingBlue: new THREE.MeshStandardMaterial({ map: makeVendingTex('#1d4ed8', 'COLD DRINK', '#38bdf8'), emissive: 0xffffff, emissiveMap: makeVendingTex('#1d4ed8', 'COLD DRINK', '#38bdf8'), emissiveIntensity: 0.95, roughness: 0.25 }),
+        woodTimber: new THREE.MeshStandardMaterial({ color: 0x6e4f35, roughness: 0.88, metalness: 0.04 }),
+        bark: new THREE.MeshStandardMaterial({ color: 0x3f2d20, roughness: 0.96 }),
+        cedar1: new THREE.MeshStandardMaterial({ color: 0x1a3824, roughness: 0.88, flatShading: true }),
+        cedar2: new THREE.MeshStandardMaterial({ color: 0x24472e, roughness: 0.88, flatShading: true }),
+        cedar3: new THREE.MeshStandardMaterial({ color: 0x1a3531, roughness: 0.88, flatShading: true }),
+        valleyBillboard: new THREE.MeshBasicMaterial({
+          map: valleyCityTex, transparent: true, opacity: 0.92,
+          blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+        }),
+        asphalt: new THREE.MeshStandardMaterial({ map: asphaltTex, roughness: 0.80, metalness: 0.06 })
+      };
+    }
+
+    // Helper: count triangles inside any THREE.Object3D
+    function countTris(obj) {
+      let t = 0;
+      obj.traverse((o) => {
+        if (o.isMesh && o.geometry) {
+          const g = o.geometry;
+          t += g.index ? g.index.count / 3 : (g.attributes.position ? g.attributes.position.count / 3 : 0);
+        }
+      });
+      return Math.round(t);
+    }
+
+    const addM = (parent, geo, mat, pos = [0, 0, 0], rot = [0, 0, 0], cast = true) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(pos[0], pos[1], pos[2]);
+      m.rotation.set(rot[0], rot[1], rot[2]);
+      m.castShadow = cast;
+      m.receiveShadow = true;
+      parent.add(m);
+      return m;
+    };
+
+    // =========================================================================
+    // 2. MODULAR PROP BUILDERS (1.0u = 1.0m, Y = 0 GROUND PIVOT, +Z FRONT)
+    // =========================================================================
+
+    // PROP 1: Galvanized W-Beam Guardrail (4.0m modular segment + end flare + posts + delineators)
+    function buildGuardrailModule(mats, includeEndTerminal = true) {
+      const grp = new THREE.Group();
+      grp.name = 'Prop_WBeamGuardrail_4m';
+
+      // True extruded 3D corrugated W-beam rail running along X (-2.0m to +2.0m)
+      const wShape = new THREE.Shape();
+      wShape.moveTo(0.00, 0.44);
+      wShape.lineTo(0.075, 0.50);
+      wShape.lineTo(0.015, 0.595);
+      wShape.lineTo(0.075, 0.69);
+      wShape.lineTo(0.00, 0.75);
+      wShape.lineTo(-0.022, 0.75);
+      wShape.lineTo(0.050, 0.69);
+      wShape.lineTo(-0.008, 0.595);
+      wShape.lineTo(0.050, 0.50);
+      wShape.lineTo(-0.022, 0.44);
+      wShape.closePath();
+
+      const beamGeo = new THREE.ExtrudeGeometry(wShape, { depth: 4.0, bevelEnabled: false });
+      beamGeo.rotateY(Math.PI / 2);
+      beamGeo.translate(-2.0, 0, 0);
+      addM(grp, beamGeo, mats.galvSteel);
+
+      // Steel posts & spacer blockouts every 2.0m (-1.85m, 0m, +1.85m)
+      [-1.85, 0.0, 1.85].forEach((px, idx) => {
+        addM(grp, new THREE.CylinderGeometry(0.055, 0.058, 0.84, 8), mats.darkSteel, [px, 0.42, -0.10]);
+        addM(grp, new THREE.BoxGeometry(0.09, 0.24, 0.08), mats.darkSteel, [px, 0.595, -0.04]);
+        // Retro-reflective red/white delineator stud mounted on top of alternating posts
+        if (idx !== 1) {
+          addM(grp, new THREE.CylinderGeometry(0.028, 0.028, 0.14, 8), mats.darkSteel, [px, 0.90, -0.10]);
+          addM(grp, new THREE.BoxGeometry(0.085, 0.095, 0.045), idx === 0 ? mats.reflectorRed : mats.reflectorWhite, [px, 0.95, -0.07], [0, 0, 0], false);
+        }
+      });
+
+      // Classic Japanese rounded fishtail end terminal cap on +X end
+      if (includeEndTerminal) {
+        const endCap = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.155, 0.31, 12, 1, false, 0, Math.PI), mats.galvSteel);
+        endCap.position.set(2.0, 0.595, -0.075);
+        endCap.rotation.y = Math.PI * 0.5;
+        endCap.castShadow = true;
+        grp.add(endCap);
+      }
+      return grp;
+    }
+
+    // PROP 2: Orange Convex Hairpin Mirror (hazard-striped pole + orange hood + reflective dome)
+    function buildConvexMirror(mats) {
+      const grp = new THREE.Group();
+      grp.name = 'Prop_OrangeConvexMirror';
+
+      // Concrete foundation collar + yellow/black striped tubular steel pole (3.55m tall)
+      addM(grp, new THREE.CylinderGeometry(0.14, 0.18, 0.24, 10), mats.concrete, [0, 0.12, 0]);
+      addM(grp, new THREE.CylinderGeometry(0.052, 0.058, 3.50, 10), mats.hazardPole, [0, 1.85, 0]);
+      addM(grp, new THREE.CylinderGeometry(0.062, 0.062, 0.05, 10), mats.darkSteel, [0, 3.60, 0]);
+
+      // Horizontal clamp bracket + yellow "注意" sub-plaque
+      addM(grp, new THREE.BoxGeometry(0.10, 0.09, 0.24), mats.darkSteel, [0, 3.12, 0.12]);
+      addM(grp, new THREE.BoxGeometry(0.54, 0.21, 0.024), mats.mirrorSub, [0, 2.38, 0.07]);
+
+      // Orange circular housing + overhanging rain hood + convex chrome-glass dome
+      const head = new THREE.Group();
+      head.position.set(0, 3.12, 0.22);
+      head.rotation.x = 0.09; // Tilted slightly downward toward approaching drivers!
+      grp.add(head);
+
+      const backDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.42, 0.10, 20), mats.orangeHood);
+      backDisc.rotation.x = Math.PI / 2;
+      backDisc.castShadow = true;
+      head.add(backDisc);
+
+      const orangeRim = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.036, 10, 24), mats.orangeHood);
+      orangeRim.position.z = 0.04;
+      head.add(orangeRim);
+
+      // Curved orange rain visor hood arching cleanly over the top 160°
+      const hoodGeo = new THREE.CylinderGeometry(0.485, 0.485, 0.22, 18, 1, true, -Math.PI * 0.44, Math.PI * 0.88);
+      hoodGeo.rotateZ(Math.PI / 2);
+      hoodGeo.rotateY(Math.PI / 2);
+      const hood = new THREE.Mesh(hoodGeo, mats.orangeHood);
+      hood.position.set(0, 0, 0.11);
+      hood.material = mats.orangeHood.clone();
+      hood.material.side = THREE.DoubleSide;
+      head.add(hood);
+
+      // True convex reflective dome mirror face
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.64, 20, 14, 0, Math.PI * 2, 0, 0.72), mats.mirrorGlass);
+      dome.rotation.x = Math.PI / 2;
+      dome.position.z = -0.44;
+      head.add(dome);
+
+      return grp;
+    }
+
+    // PROP 3: Concrete Roadside Drainage Gutter (4.0m U-Channel + Storm Grate + Lid Blocks)
+    function buildDrainageGutter(mats) {
+      const grp = new THREE.Group();
+      grp.name = 'Prop_ConcreteDrainageGutter_4m';
+
+      // Extruded 3D U-channel concrete trench (1.15m wide inner channel, 0.16m deep walls, 4.0m long along X)
+      const uShape = new THREE.Shape();
+      uShape.moveTo(-0.74, 0.00);
+      uShape.lineTo( 0.74, 0.00);
+      uShape.lineTo( 0.74, 0.26); // Outer mountain-side curb wall
+      uShape.lineTo( 0.56, 0.26);
+      uShape.lineTo( 0.56, 0.08); // Trench floor
+      uShape.lineTo(-0.56, 0.08);
+      uShape.lineTo(-0.56, 0.19); // Road-edge concrete lip (drop-in edge for Gutter-Hook!)
+      uShape.lineTo(-0.74, 0.19);
+      uShape.closePath();
+
+      const uGeo = new THREE.ExtrudeGeometry(uShape, { depth: 4.0, bevelEnabled: false });
+      uGeo.rotateY(Math.PI / 2);
+      uGeo.translate(-2.0, 0, 0);
+      addM(grp, uGeo, mats.gutterConcrete);
+
+      // Flush cast-iron storm grate seated across the right half (x = +0.8..+1.8m)
+      addM(grp, new THREE.BoxGeometry(1.10, 0.036, 1.10), mats.stormGrate, [1.20, 0.178, 0.0], [0, 0, 0], false);
+
+      // Two removable concrete slab lids on the far left (-1.70m..-0.90m) showing open gutter-hook trench in center!
+      [-1.70, -1.16].forEach((lx) => {
+        addM(grp, new THREE.BoxGeometry(0.50, 0.042, 1.12), mats.concrete, [lx, 0.180, 0.0]);
+      });
+
+      return grp;
+    }
+
+    // PROP 4: Sodium-Vapor Mountain Streetlamp (Curved pole + cobra head + warm amber glow & road pool)
+    function buildSodiumStreetlamp(mats, includePool = true) {
+      const grp = new THREE.Group();
+      grp.name = 'Prop_SodiumStreetlamp';
+
+      // Concrete base + tapered steel mast (7.6m tall)
+      addM(grp, new THREE.CylinderGeometry(0.18, 0.22, 0.32, 8), mats.concrete, [0, 0.16, 0]);
+      addM(grp, new THREE.CylinderGeometry(0.075, 0.125, 6.2, 8), mats.darkSteel, [0, 3.25, 0]);
+
+      // Swept curved steel cantilever arm reaching +2.3m out over the asphalt lane (+Z)
+      const armCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 6.25, 0.0),
+        new THREE.Vector3(0, 7.15, 0.45),
+        new THREE.Vector3(0, 7.65, 1.40),
+        new THREE.Vector3(0, 7.75, 2.35)
+      ]);
+      addM(grp, new THREE.TubeGeometry(armCurve, 12, 0.058, 7, false), mats.darkSteel);
+
+      // Cobra-head aluminum luminaire housing + glowing amber sodium diffuser lens
+      addM(grp, new THREE.BoxGeometry(0.38, 0.15, 0.78), mats.galvSteel, [0, 7.75, 2.48], [-0.08, 0, 0]);
+      const bulb = addM(grp, new THREE.BoxGeometry(0.30, 0.05, 0.62), mats.sodiumBulb, [0, 7.66, 2.50], [-0.08, 0, 0], false);
+      bulb.userData.isEmissiveLamp = true;
+
+      // Soft volumetric night halo around luminaire
+      const halo = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 3.8), mats.sodiumHalo);
+      halo.position.set(0, 7.52, 2.50);
+      halo.userData.isNightGlow = true;
+      halo.userData.billboard = true;
+      grp.add(halo);
+
+      // Zero-cost ground light-pool decal cast beneath the lamp
+      if (includePool) {
+        const pool = new THREE.Mesh(new THREE.PlaneGeometry(11.0, 11.0), mats.sodiumPool);
+        pool.rotation.x = -Math.PI / 2;
+        pool.position.set(0, 0.025, 2.50);
+        pool.userData.isNightGlow = true;
+        grp.add(pool);
+      }
+
+      return grp;
+    }
+
+    // PROP 5: Japanese Mountain Signage Set (Chevron + Diamond Hairpin + 40 km/h + 減速 Warning)
+    function buildJapaneseSignSet(mats) {
+      const grp = new THREE.Group();
+      grp.name = 'Prop_JapaneseSignageSet';
+
+      // 1. Yellow/Black Corner Chevron Arrow Board (x = -1.65)
+      const chev = new THREE.Group();
+      chev.position.set(-1.65, 0, 0);
+      addM(chev, new THREE.CylinderGeometry(0.036, 0.042, 1.75, 8), mats.darkSteel, [0, 0.875, -0.04]);
+      addM(chev, new THREE.BoxGeometry(0.86, 0.68, 0.045), mats.chevronSign, [0, 1.56, 0.0]);
+      grp.add(chev);
+
+      // 2. Yellow Diamond Hairpin Warning Sign (x = -0.55)
+      const diam = new THREE.Group();
+      diam.position.set(-0.55, 0, 0);
+      addM(diam, new THREE.CylinderGeometry(0.036, 0.042, 2.55, 8), mats.darkSteel, [0, 1.275, -0.04]);
+      addM(diam, new THREE.BoxGeometry(0.68, 0.68, 0.036), mats.hairpinSign, [0, 2.48, 0.0], [0, 0, Math.PI / 4]);
+      grp.add(diam);
+
+      // 3. Red-Rimmed 40 km/h Speed Limit Sign (x = +0.55)
+      const spd = new THREE.Group();
+      spd.position.set(0.55, 0, 0);
+      addM(spd, new THREE.CylinderGeometry(0.036, 0.042, 2.55, 8), mats.darkSteel, [0, 1.275, -0.04]);
+      const disk = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.032, 20), [mats.darkSteel, mats.speed40Sign, mats.darkSteel]);
+      disk.rotation.x = Math.PI / 2;
+      disk.rotation.y = Math.PI / 2;
+      disk.position.set(0, 2.48, 0.0);
+      disk.castShadow = true;
+      spd.add(disk);
+      grp.add(spd);
+
+      // 4. "減速 / 急カーブ / 落石注意" Mountain Warning Board (x = +1.65)
+      const warn = new THREE.Group();
+      warn.position.set(1.65, 0, 0);
+      [-0.24, 0.24].forEach((px) => addM(warn, new THREE.CylinderGeometry(0.032, 0.036, 2.15, 8), mats.darkSteel, [px, 1.075, -0.04]));
+      addM(warn, new THREE.BoxGeometry(0.74, 1.12, 0.042), mats.warnSign, [0, 1.68, 0.0]);
+      grp.add(warn);
+
+      return grp;
+    }
+
+    // PROP 6: Cliffside Concrete Waffle Retaining Wall & Steel Rockslide Catch Fence (6.0m module)
+    function buildRetainingWall(mats) {
+      const grp = new THREE.Group();
+      grp.name = 'Prop_CliffRetainingWall_6m';
+
+      // Sloped reinforced-concrete waffle/crib wall (6.0m wide x 3.8m high, pitched back at 18°)
+      const wallShape = new THREE.Shape();
+      wallShape.moveTo(0.0, 0.0);
+      wallShape.lineTo(1.85, 0.0);
+      wallShape.lineTo(1.85, 3.8);
+      wallShape.lineTo(1.15, 3.8);
+      wallShape.closePath();
+
+      const wallGeo = new THREE.ExtrudeGeometry(wallShape, { depth: 6.0, bevelEnabled: false });
+      wallGeo.rotateY(-Math.PI / 2);
+      wallGeo.translate(3.0, 0, 0.60);
+      addM(grp, wallGeo, mats.cribWall);
+
+      // Concrete top coping ledge beam
+      addM(grp, new THREE.BoxGeometry(6.04, 0.24, 0.85), mats.concrete, [0, 3.82, -0.82]);
+
+      // Galvanized steel H-beam rockslide fence posts & alpha-masked steel catch netting on crest
+      [-2.8, -0.95, 0.95, 2.8].forEach((px) => {
+        addM(grp, new THREE.BoxGeometry(0.11, 2.05, 0.11), mats.darkSteel, [px, 4.88, -0.58], [0.12, 0, 0]);
+        // Rear diagonal tension strut
+        addM(grp, new THREE.CylinderGeometry(0.035, 0.035, 1.85, 6), mats.darkSteel, [px, 4.55, -1.08], [0.55, 0, 0]);
+      });
+
+      const netMesh = new THREE.Mesh(new THREE.PlaneGeometry(5.65, 1.85), mats.rockNet);
+      netMesh.position.set(0, 4.88, -0.51);
+      netMesh.rotation.x = 0.12;
+      grp.add(netMesh);
+
+      return grp;
+    }
+
+    // PROP 7: Touge Start-Area Landmark (Water Tower + Twin Glowing Vending Machines + Corrugated Shelter)
+    function buildStartAreaLandmark(mats) {
+      const grp = new THREE.Group();
+      grp.name = 'Prop_TougeStartLandmark';
+
+      // Concrete service apron pad
+      addM(grp, new THREE.BoxGeometry(9.6, 0.14, 5.6), mats.concrete, [0, 0.07, 0]);
+
+      // 1. Iconic Mt. Haruna / Yaseone Elevated Concrete Water Tower (Left side x = -2.2)
+      const tower = new THREE.Group();
+      tower.position.set(-2.2, 0.14, -0.4);
+      grp.add(tower);
+
+      addM(tower, new THREE.CylinderGeometry(1.75, 2.05, 0.9, 8), mats.concrete, [0, 0.45, 0]);
+      for (let k = 0; k < 4; k++) {
+        const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
+        addM(tower, new THREE.CylinderGeometry(0.18, 0.25, 5.4, 8), mats.concrete, [Math.cos(a) * 1.1, 3.2, Math.sin(a) * 1.1]);
+      }
+      // Mid-height cross-bracing collar + center riser pipe
+      addM(tower, new THREE.CylinderGeometry(0.26, 0.30, 5.6, 10), mats.darkSteel, [0, 3.2, 0]);
+      addM(tower, new THREE.TorusGeometry(1.12, 0.09, 6, 16), mats.concrete, [0, 3.3, 0], [Math.PI / 2, 0, 0]);
+      // Elevated cylindrical tank + conical steel cap + red aviation warning beacon
+      addM(tower, new THREE.CylinderGeometry(1.95, 1.95, 2.85, 18), mats.concrete, [0, 7.15, 0]);
+      addM(tower, new THREE.ConeGeometry(2.10, 0.95, 18), mats.darkSteel, [0, 9.05, 0]);
+      addM(tower, new THREE.SphereGeometry(0.14, 10, 8), mats.reflectorRed, [0, 9.60, 0], [0, 0, 0], false);
+
+      // 2. Roadside Corrugated Tin Shelter + Twin Glowing Japanese Vending Machines (Right side x = +2.3)
+      const shelter = new THREE.Group();
+      shelter.position.set(2.3, 0.14, 0.3);
+      grp.add(shelter);
+
+      // Steel shelter frame & sloped roof
+      addM(shelter, new THREE.BoxGeometry(3.8, 0.14, 2.35), mats.darkSteel, [0, 2.72, 0.15], [0.10, 0, 0]);
+      [[-1.75, -0.82], [1.75, -0.82], [-1.75, 0.95], [1.75, 0.95]].forEach(([px, pz]) => {
+        addM(shelter, new THREE.BoxGeometry(0.11, 2.68, 0.11), mats.darkSteel, [px, 1.34, pz]);
+      });
+      // Timber back privacy wall behind machines
+      addM(shelter, new THREE.BoxGeometry(3.55, 2.45, 0.08), mats.woodTimber, [0, 1.28, -0.80]);
+
+      // Twin glowing vending machines (Hot Coffee & Cold Drink)
+      [{ x: -0.78, mat: mats.vendingRed }, { x: 0.78, mat: mats.vendingBlue }].forEach(({ x, mat }) => {
+        addM(shelter, new THREE.BoxGeometry(1.26, 2.02, 0.86), mats.galvSteel, [x, 1.01, -0.18]);
+        const face = addM(shelter, new THREE.PlaneGeometry(1.18, 1.94), mat, [x, 1.01, 0.26], [0, 0, 0], false);
+        face.userData.isVendingFace = true;
+      });
+
+      // Soft warm glow pool spilled onto asphalt in front of glowing vending machines
+      const vmPool = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 4.4), mats.sodiumPool);
+      vmPool.rotation.x = -Math.PI / 2;
+      vmPool.position.set(0, 0.04, 1.55);
+      vmPool.userData.isNightGlow = true;
+      shelter.add(vmPool);
+
+      return grp;
+    }
+
+    // PROP 8: Layered Sugi Cedar Trio (3 Low-Poly Variants <= 90 tris each) & Distant Valley Skyline Strip
+    function buildCedarsAndValley(mats) {
+      const grp = new THREE.Group();
+      grp.name = 'Prop_SugiCedarsAndValley';
+
+      const makeCedar = (hScale, rScale, foliageMat) => {
+        const t = new THREE.Group();
+        addM(t, new THREE.CylinderGeometry(0.18 * rScale, 0.34 * rScale, 2.8 * hScale, 6), mats.bark, [0, 1.4 * hScale, 0]);
+        addM(t, new THREE.ConeGeometry(2.1 * rScale, 4.0 * hScale, 7), foliageMat, [0, 4.0 * hScale, 0]);
+        addM(t, new THREE.ConeGeometry(1.6 * rScale, 3.6 * hScale, 7), foliageMat, [0, 6.2 * hScale, 0]);
+        addM(t, new THREE.ConeGeometry(1.0 * rScale, 3.0 * hScale, 7), foliageMat, [0, 8.2 * hScale, 0]);
+        return t;
+      };
+
+      const t1 = makeCedar(0.85, 0.90, mats.cedar1); t1.position.set(-3.2, 0, 0.4); grp.add(t1);
+      const t2 = makeCedar(1.15, 1.05, mats.cedar2); t2.position.set( 0.0, 0, -0.5); grp.add(t2);
+      const t3 = makeCedar(1.00, 0.92, mats.cedar3); t3.position.set( 3.1, 0, 0.6); grp.add(t3);
+
+      // Curved Distant Valley City Lights Backdrop Strip (just 16 tris = ultra-cheap!)
+      const segs = 8;
+      const arcGeo = new THREE.CylinderGeometry(7.2, 7.2, 2.8, segs, 1, true, Math.PI * 0.72, Math.PI * 0.56);
+      const valleyMesh = new THREE.Mesh(arcGeo, mats.valleyBillboard);
+      valleyMesh.position.set(0, 1.5, 2.8);
+      valleyMesh.userData.isNightGlow = true;
+      grp.add(valleyMesh);
+
+      return grp;
+    }
+
+    // Minimal 1:1 AE86 Scale Reference Wireframe Silhouette (4.205m x 1.625m x 1.335m)
+    function buildCarScaleGhost() {
+      const grp = new THREE.Group();
+      const wireMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.75 });
+      const addWireBox = (w, h, d, y, z) => {
+        const e = new THREE.EdgesGeometry(new THREE.BoxGeometry(w, h, d));
+        const l = new THREE.LineSegments(e, wireMat);
+        l.position.set(0, y, z);
+        grp.add(l);
+      };
+      addWireBox(1.625, 0.58, 4.205, 0.50, 0.0);  // Lower wedge body
+      addWireBox(1.32,  0.52, 2.05,  1.05, -0.25); // Cabin liftback
+      [[-0.72, 1.21], [0.72, 1.21], [-0.72, -1.19], [0.72, -1.19]].forEach(([wx, wz]) => {
+        const w = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.CylinderGeometry(0.30, 0.30, 0.20, 12)), wireMat);
+        w.rotation.z = Math.PI / 2;
+        w.position.set(wx, 0.30, wz);
+        grp.add(w);
+      });
+      return grp;
+    }
+
+    // =========================================================================
+    // 3. STUDIO BOOTSTRAP: CATALOG GRID + ASSEMBLED TOUGE HAIRPIN DIORAMA
+    // =========================================================================
+    function initStudio() {
+      const container = document.getElementById('canvas-container');
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x090f1d);
+      scene.fog = new THREE.FogExp2(0x090f1d, 0.014);
+
+      const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 220);
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.15;
+      container.appendChild(renderer.domElement);
+
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      scene.environmentIntensity = 0.50;
+
+      const controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.065;
+      controls.maxPolarAngle = Math.PI / 2 - 0.02;
+      controls.minDistance = 2.0;
+      controls.maxDistance = 65.0;
+
+      const hemiLight = new THREE.HemisphereLight(0x6b8cc7, 0x101620, 0.85);
+      scene.add(hemiLight);
+
+      const keyLight = new THREE.DirectionalLight(0xb8d0ff, 1.45);
+      keyLight.position.set(16, 26, 20);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.set(2048, 2048);
+      const sd = 26;
+      keyLight.shadow.camera.left = -sd; keyLight.shadow.camera.right = sd;
+      keyLight.shadow.camera.top = sd; keyLight.shadow.camera.bottom = -sd;
+      keyLight.shadow.bias = -0.0004;
+      scene.add(keyLight);
+
+      const fillLight = new THREE.DirectionalLight(0xffb86b, 0.55);
+      fillLight.position.set(-18, 12, -14);
+      scene.add(fillLight);
+
+      // Subtle Studio Reference Floor
+      const floorCanvas = document.createElement('canvas');
+      floorCanvas.width = 512; floorCanvas.height = 512;
+      const fCtx = floorCanvas.getContext('2d');
+      fCtx.fillStyle = '#141c2b'; fCtx.fillRect(0, 0, 512, 512);
+      fCtx.strokeStyle = 'rgba(255,255,255,0.06)'; fCtx.lineWidth = 2;
+      for (let i = 0; i <= 512; i += 64) {
+        fCtx.beginPath(); fCtx.moveTo(i, 0); fCtx.lineTo(i, 512); fCtx.stroke();
+        fCtx.beginPath(); fCtx.moveTo(0, i); fCtx.lineTo(512, i); fCtx.stroke();
+      }
+      const floorTex = new THREE.CanvasTexture(floorCanvas);
+      floorTex.colorSpace = THREE.SRGBColorSpace;
+      floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
+      floorTex.repeat.set(18, 18);
+      const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.90, metalness: 0.05 });
+      const studioFloor = new THREE.Mesh(new THREE.PlaneGeometry(160, 160), floorMat);
+      studioFloor.rotation.x = -Math.PI / 2;
+      studioFloor.receiveShadow = true;
+      scene.add(studioFloor);
+
+      const mats = createTougePropMaterials();
+
+      // -----------------------------------------------------------------------
+      // A. CATALOG GRID LAYOUT (All 8 Modular Prop Kits side-by-side on plinths)
+      // -----------------------------------------------------------------------
+      const catalogGroup = new THREE.Group();
+      scene.add(catalogGroup);
+
+      const plinthMat = new THREE.MeshStandardMaterial({ color: 0x1c2536, roughness: 0.72, metalness: 0.15 });
+      const catalogSpecs = [
+        { key: 'guardrail', label: '1. W-Beam Guardrail (4m)',     pos: [-12, 0,  6], size: [5.4, 2.2], build: () => buildGuardrailModule(mats, true),  camOff: [3.6, 2.0, 4.6],  lookY: 0.65 },
+        { key: 'mirror',    label: '2. Orange Convex Mirror',      pos: [ -4, 0,  6], size: [2.6, 2.6], build: () => buildConvexMirror(mats),           camOff: [2.6, 3.2, 4.2],  lookY: 2.20 },
+        { key: 'gutter',    label: '3. Drainage Gutter Trench',    pos: [  4, 0,  6], size: [5.4, 2.8], build: () => buildDrainageGutter(mats),         camOff: [3.6, 2.4, 3.8],  lookY: 0.20 },
+        { key: 'signs',     label: '5. Japanese Sign Set (x4)',    pos: [ 12, 0,  6], size: [5.4, 2.2], build: () => buildJapaneseSignSet(mats),        camOff: [2.2, 2.6, 5.2],  lookY: 1.65 },
+        { key: 'lamp',      label: '4. Sodium Streetlamp (7.8m)',  pos: [-12, 0, -6], size: [4.2, 5.2], build: () => buildSodiumStreetlamp(mats, true), camOff: [6.8, 5.6, 9.2],  lookY: 3.80 },
+        { key: 'wall',      label: '6. Cliff Crib Wall & Net',     pos: [ -3, 0, -6], size: [7.2, 3.6], build: () => buildRetainingWall(mats),          camOff: [6.2, 4.2, 8.6],  lookY: 2.50 },
+        { key: 'landmark',  label: '7. Start Tower & Vending',     pos: [  8, 0, -6], size: [10.4, 6.4],build: () => buildStartAreaLandmark(mats),     camOff: [8.8, 5.8, 11.4], lookY: 3.80 },
+        { key: 'foliage',   label: '8. Sugi Cedars & Valley',      pos: [  0, 0,-18], size: [12.0, 7.0],build: () => buildCedarsAndValley(mats),        camOff: [9.5, 6.2, 13.5], lookY: 4.20 }
+      ];
+
+      const catalogEntries = {};
+      const listEl = document.getElementById('asset-list');
+
+      catalogSpecs.forEach((item) => {
+        const slot = new THREE.Group();
+        slot.position.set(item.pos[0], 0, item.pos[2]);
+
+        // Sleek chamfered inspection pad beneath each prop
+        const pad = new THREE.Mesh(new THREE.BoxGeometry(item.size[0], 0.08, item.size[1]), plinthMat);
+        pad.position.y = -0.04;
+        pad.receiveShadow = true;
+        slot.add(pad);
+
+        const propObj = item.build();
+        slot.add(propObj);
+        catalogGroup.add(slot);
+
+        const tris = countTris(propObj);
+        catalogEntries[item.key] = { ...item, tris, propObj };
+
+        const row = document.createElement('div');
+        row.className = 'flex justify-between items-center';
+        row.innerHTML = `<span class="truncate pr-2">${item.label}</span><span class="text-emerald-400 shrink-0">${tris} tris</span>`;
+        listEl.appendChild(row);
+      });
+
+      // AE86 1:1 Car Scale Reference Ghost positioned right beside Guardrail & Gutter
+      const scaleGhostCatalog = buildCarScaleGhost();
+      scaleGhostCatalog.position.set(-8.0, 0, 10.5);
+      scaleGhostCatalog.rotation.y = Math.PI * 0.42;
+      catalogGroup.add(scaleGhostCatalog);
+
+      // -----------------------------------------------------------------------
+      // B. ASSEMBLED LIVE TOUGE HAIRPIN DIORAMA (All 8 Kits Working Together!)
+      // -----------------------------------------------------------------------
+      const dioramaGroup = new THREE.Group();
+      dioramaGroup.visible = false;
+      scene.add(dioramaGroup);
+
+      (function buildTougeDiorama() {
+        // 24m x 8.0m curved-feel Touge mountain road section
+        const road = new THREE.Mesh(new THREE.PlaneGeometry(8.0, 24.0), mats.asphalt);
+        road.rotation.x = -Math.PI / 2;
+        road.position.set(0, 0.02, 0);
+        road.receiveShadow = true;
+        dioramaGroup.add(road);
+
+        // Recessed Concrete Drainage Gutter running along the right-hand (+X) inside cliff edge
+        for (let z = -10; z <= 10; z += 4) {
+          const gMod = buildDrainageGutter(mats);
+          gMod.rotation.y = Math.PI / 2;
+          gMod.position.set(4.56, -0.17, z);
+          dioramaGroup.add(gMod);
+        }
+
+        // Cliffside Concrete Waffle Retaining Wall & Rockslide Catch Fence behind the gutter (+X)
+        for (let z = -9; z <= 9; z += 6) {
+          const wMod = buildRetainingWall(mats);
+          wMod.rotation.y = -Math.PI / 2;
+          wMod.position.set(6.2, 0, z);
+          dioramaGroup.add(wMod);
+        }
+
+        // Continuous Galvanized W-Beam Guardrail along the outer valley drop-off (-X)
+        for (let z = -10; z <= 10; z += 4) {
+          const rMod = buildGuardrailModule(mats, z === 10);
+          rMod.rotation.y = Math.PI / 2;
+          rMod.position.set(-4.35, 0, z);
+          dioramaGroup.add(rMod);
+        }
+
+        // Orange Convex Hairpin Mirror at the outer corner apex (-X)
+        const mir = buildConvexMirror(mats);
+        mir.position.set(-4.95, 0, -5.2);
+        mir.rotation.y = 0.65;
+        dioramaGroup.add(mir);
+
+        // Sodium-Vapor Streetlamps overhanging the asphalt road
+        [-8.0, 6.5].forEach((lz) => {
+          const lamp = buildSodiumStreetlamp(mats, true);
+          lamp.position.set(-4.85, 0, lz);
+          lamp.rotation.y = Math.PI / 2;
+          dioramaGroup.add(lamp);
+        });
+
+        // Individual Touge Corner Chevrons & 40 km/h Sign along outer curve
+        [-2.0, 2.0, 6.0].forEach((cz) => {
+          const chev = new THREE.Group();
+          chev.position.set(-4.85, 0, cz);
+          chev.rotation.y = Math.PI * 0.44;
+          addM(chev, new THREE.CylinderGeometry(0.036, 0.042, 1.75, 8), mats.darkSteel, [0, 0.875, -0.04]);
+          addM(chev, new THREE.BoxGeometry(0.86, 0.68, 0.045), mats.chevronSign, [0, 1.56, 0.0]);
+          dioramaGroup.add(chev);
+        });
+
+        const signPack = buildJapaneseSignSet(mats);
+        signPack.position.set(5.1, 0, 8.2);
+        signPack.rotation.y = Math.PI;
+        dioramaGroup.add(signPack);
+
+        // Start-Area Water Tower & Glowing Vending Machine Turnout on far side
+        const startLm = buildStartAreaLandmark(mats);
+        startLm.position.set(-10.8, 0, -10.5);
+        startLm.rotation.y = Math.PI * 0.48;
+        dioramaGroup.add(startLm);
+
+        // Sugi Cedar forest backdrop behind cliff wall & valley glow beyond outer guardrail
+        const foliage = buildCedarsAndValley(mats);
+        foliage.position.set(10.5, 3.5, -2.0);
+        dioramaGroup.add(foliage);
+
+        const valleyArc = new THREE.Mesh(
+          new THREE.CylinderGeometry(28, 28, 12, 12, 1, true, Math.PI * 1.15, Math.PI * 0.65),
+          mats.valleyBillboard
+        );
+        valleyArc.position.set(-2, 3.0, 0);
+        valleyArc.userData.isNightGlow = true;
+        dioramaGroup.add(valleyArc);
+
+        // AE86 Scale Ghost parked right in the inside concrete gutter!
+        const scaleGhostDiorama = buildCarScaleGhost();
+        scaleGhostDiorama.position.set(3.25, 0.02, 1.5);
+        scaleGhostDiorama.rotation.y = -0.14;
+        dioramaGroup.add(scaleGhostDiorama);
+        dioramaGroup.userData.scaleGhost = scaleGhostDiorama;
+      })();
+
+      // -----------------------------------------------------------------------
+      // C. INTERACTIVE CONTROLS, LIGHTING MOODS & CAMERA PRESETS
+      // -----------------------------------------------------------------------
+      let layoutMode = 'catalog';
+      let currentMood = 'night';
+      let scaleGhostOn = true;
+      let wireOn = false;
+      let activeLerp = null;
+
+      const DEFAULT_CAMS = {
+        catalog: { pos: new THREE.Vector3(0.5, 16.5, 25.0), target: new THREE.Vector3(0, 1.6, -2.5) },
+        diorama: { pos: new THREE.Vector3(-12.5, 6.2, 16.5), target: new THREE.Vector3(0.5, 2.0, -1.5) }
+      };
+
+      camera.position.copy(DEFAULT_CAMS.catalog.pos);
+      controls.target.copy(DEFAULT_CAMS.catalog.target);
+      controls.update();
+      controls.addEventListener('start', () => { activeLerp = null; });
+
+      function applyMood(mood) {
+        currentMood = mood;
+        const isNight = mood === 'night';
+        const bgHex = isNight ? 0x090f1d : 0xdce4ee;
+        scene.background.setHex(bgHex);
+        scene.fog.color.setHex(bgHex);
+        scene.fog.density = isNight ? 0.014 : 0.004;
+
+        hemiLight.color.setHex(isNight ? 0x6b8cc7 : 0xffffff);
+        hemiLight.groundColor.setHex(isNight ? 0x101620 : 0xaab7c8);
+        hemiLight.intensity = isNight ? 0.85 : 1.35;
+
+        keyLight.color.setHex(isNight ? 0xb8d0ff : 0xfffaf2);
+        keyLight.intensity = isNight ? 1.45 : 2.35;
+        fillLight.intensity = isNight ? 0.55 : 0.95;
+
+        scene.environmentIntensity = isNight ? 0.48 : 1.05;
+        renderer.toneMappingExposure = isNight ? 1.15 : 1.08;
+        floorMat.color.setHex(isNight ? 0xffffff : 0xdce3ec);
+
+        // Dim night-only sodium glow pools & valley billboard in daylight studio mode
+        mats.sodiumHalo.opacity = isNight ? 0.72 : 0.10;
+        mats.sodiumPool.opacity = isNight ? 0.42 : 0.04;
+        mats.valleyBillboard.opacity = isNight ? 0.92 : 0.18;
+        mats.vendingRed.emissiveIntensity = isNight ? 0.95 : 0.25;
+        mats.vendingBlue.emissiveIntensity = isNight ? 0.95 : 0.25;
+      }
+
+      function focusProp(key) {
+        if (key === 'all') {
+          const def = DEFAULT_CAMS[layoutMode];
+          activeLerp = { pos: def.pos.clone(), target: def.target.clone() };
+          document.getElementById('stat-focus').textContent = layoutMode === 'catalog' ? 'All 8 Prop Kits' : 'Assembled Touge Hairpin';
+          const totalCatalogTris = Object.values(catalogEntries).reduce((acc, e) => acc + e.tris, 0);
+          document.getElementById('stat-budget').textContent = `${totalCatalogTris.toLocaleString()} tris (8 kits)`;
+          return;
+        }
+        // Switch automatically to Catalog Grid when selecting an individual prop to inspect cleanly
+        if (layoutMode !== 'catalog') setLayout('catalog');
+        const e = catalogEntries[key];
+        if (!e) return;
+        const target = new THREE.Vector3(e.pos[0], e.lookY, e.pos[2]);
+        const pos = new THREE.Vector3(e.pos[0] + e.camOff[0], e.camOff[1], e.pos[2] + e.camOff[2]);
+        activeLerp = { pos, target };
+        document.getElementById('stat-focus').textContent = e.label;
+        document.getElementById('stat-budget').textContent = `${e.tris.toLocaleString()} tris`;
+      }
+
+      function setLayout(mode) {
+        layoutMode = mode;
+        catalogGroup.visible = mode === 'catalog';
+        dioramaGroup.visible = mode === 'diorama';
+        document.querySelectorAll('.layout-btn').forEach((b) => b.classList.toggle('active', b.dataset.layout === mode));
+        const def = DEFAULT_CAMS[mode];
+        activeLerp = { pos: def.pos.clone(), target: def.target.clone() };
+        document.getElementById('stat-focus').textContent = mode === 'catalog' ? 'All 8 Prop Kits' : 'Assembled Touge Hairpin';
+      }
+
+      // Bind HUD Buttons
+      let collapsed = false;
+      document.getElementById('btn-collapse').addEventListener('click', () => {
+        collapsed = !collapsed;
+        document.getElementById('hud-body').style.display = collapsed ? 'none' : 'block';
+        document.getElementById('icon-chevron').style.transform = collapsed ? 'rotate(-90deg)' : 'rotate(0deg)';
+      });
+
+      document.querySelectorAll('.layout-btn').forEach((b) => b.addEventListener('click', () => {
+        setLayout(b.dataset.layout);
+        document.querySelectorAll('.focus-btn').forEach((x) => x.classList.toggle('active', x.dataset.focus === 'all'));
+      }));
+
+      document.querySelectorAll('.mood-btn').forEach((b) => b.addEventListener('click', () => {
+        document.querySelectorAll('.mood-btn').forEach((x) => x.classList.remove('active'));
+        b.classList.add('active');
+        applyMood(b.dataset.mood);
+      }));
+
+      document.querySelectorAll('.focus-btn').forEach((b) => b.addEventListener('click', () => {
+        document.querySelectorAll('.focus-btn').forEach((x) => x.classList.remove('active'));
+        b.classList.add('active');
+        focusProp(b.dataset.focus);
+      }));
+
+      document.getElementById('btn-scale').addEventListener('click', (e) => {
+        scaleGhostOn = !scaleGhostOn;
+        scaleGhostCatalog.visible = scaleGhostOn;
+        if (dioramaGroup.userData.scaleGhost) dioramaGroup.userData.scaleGhost.visible = scaleGhostOn;
+        e.currentTarget.classList.toggle('active', scaleGhostOn);
+        e.currentTarget.textContent = `Car Scale Ghost: ${scaleGhostOn ? 'ON' : 'OFF'}`;
+      });
+
+      document.getElementById('btn-wireframe').addEventListener('click', (e) => {
+        wireOn = !wireOn;
+        [catalogGroup, dioramaGroup].forEach((g) => {
+          g.traverse((o) => {
+            if (o.isMesh && o.material) {
+              if (Array.isArray(o.material)) o.material.forEach((m) => (m.wireframe = wireOn));
+              else o.material.wireframe = wireOn;
+            }
+          });
+        });
+        e.currentTarget.classList.toggle('active', wireOn);
+        e.currentTarget.textContent = `Wireframe: ${wireOn ? 'ON' : 'OFF'}`;
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // Initialize telemetry & mood
+      applyMood('night');
+      focusProp('all');
+
+      // Render Loop (with gentle billboard facing for sodium halos)
+      const elTris = document.getElementById('stat-tris');
+      const elDraws = document.getElementById('stat-draws');
+      let frame = 0;
+
+      function animate() {
+        requestAnimationFrame(animate);
+        if (activeLerp) {
+          camera.position.lerp(activeLerp.pos, 0.09);
+          controls.target.lerp(activeLerp.target, 0.09);
+          if (camera.position.distanceTo(activeLerp.pos) < 0.03) activeLerp = null;
+        }
+        controls.update();
+
+        // Keep sodium lamp volumetric halos facing the camera cleanly
+        scene.traverse((o) => {
+          if (o.userData && o.userData.billboard) o.lookAt(camera.position);
+        });
+
+        renderer.render(scene, camera);
+
+        if (frame === 2 || frame % 30 === 0) {
+          elTris.textContent = renderer.info.render.triangles.toLocaleString();
+          elDraws.textContent = renderer.info.render.calls;
+        }
+        frame++;
+      }
+
+      animate();
+    }
+
+    window.onload = () => {
+      try {
+        initStudio();
+      } catch (err) {
+        document.body.innerHTML = `<div style="padding:24px;font-family:monospace;color:#fecaca">Prop Pack A Studio Error: ${err.message}</div>`;
+      }
+    };
+  </script>
+</body>
+</html>

@@ -1,0 +1,1312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Prop Pack C — WRC Monte Carlo Alpine Snow Kit (3D Asset Studio)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Three.js r170 ES Module Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #0b1324; color: #f8fafc;
+    }
+    #canvas-container { position: fixed; inset: 0; width: 100%; height: 100%; cursor: grab; }
+    #canvas-container:active { cursor: grabbing; }
+    .font-mono-tech { font-family: 'JetBrains Mono', monospace; }
+    .glass-panel {
+      background: rgba(12, 20, 36, 0.84);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 14px 36px rgba(6, 12, 26, 0.48);
+      color: #f8fafc;
+    }
+    .btn-seg { transition: all 0.15s ease; }
+    .btn-seg.active {
+      background: #ef4444; color: #ffffff; font-weight: 800;
+      box-shadow: 0 2px 12px rgba(239, 68, 68, 0.42);
+    }
+    #hud-body::-webkit-scrollbar { width: 4px; }
+    #hud-body::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.22); border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <!-- 3D Viewport -->
+  <div id="canvas-container"></div>
+
+  <!-- Top-Left Collapsible Prop Pack C Inspector -->
+  <aside id="hud-panel" class="fixed top-4 left-4 z-20 w-[318px] sm:w-[346px] max-w-[calc(100vw-2rem)] glass-panel rounded-2xl overflow-hidden">
+    <div class="px-4 py-3 flex items-start justify-between gap-2 border-b border-white/10">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="inline-block w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-rose-400/35"></span>
+          <span class="text-[10px] font-bold tracking-[0.16em] uppercase text-rose-400">Pack C · InstancedMesh Kit</span>
+        </div>
+        <h1 class="text-sm sm:text-base font-black tracking-tight text-white mt-0.5 leading-tight">
+          MONTE CARLO ALPINE SNOW KIT
+        </h1>
+        <p class="text-[11px] text-slate-300 mt-0.5 font-medium">
+          Col de Turini 1,607m · Mixed Tarmac &amp; Ice Props
+        </p>
+      </div>
+      <button id="btn-collapse" title="Collapse / Expand" class="p-1.5 rounded-lg bg-white/5 hover:bg-white/15 text-slate-300 hover:text-white transition shrink-0">
+        <svg id="icon-chevron" class="w-4 h-4 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+    </div>
+
+    <div id="hud-body" class="px-4 py-3 space-y-3 text-xs max-h-[calc(100vh-8.5rem)] overflow-y-auto">
+      <!-- Active Prop / Scene Telemetry Card -->
+      <div class="bg-white/[0.05] rounded-xl p-2.5 border border-white/10 space-y-1">
+        <div class="flex justify-between text-[11px]">
+          <span class="text-slate-400">Inspecting</span>
+          <span id="stat-focus" class="font-mono-tech font-bold text-rose-300">All 8 Prop Kits</span>
+        </div>
+        <div class="flex justify-between text-[11px]">
+          <span class="text-slate-400">Focus Budget</span>
+          <span id="stat-budget" class="font-mono-tech font-semibold text-white">-- tris</span>
+        </div>
+        <div class="flex justify-between text-[11px]">
+          <span class="text-slate-400">Scale Standard</span>
+          <span class="font-mono-tech font-semibold text-sky-300">1.0u = 1.0m · Y=0 Base</span>
+        </div>
+        <div class="pt-1 mt-1 border-t border-white/10 flex justify-between text-[10px] text-slate-400">
+          <span>Scene Tris: <strong id="stat-tris" class="font-mono-tech text-white">--</strong></span>
+          <span>Draw Calls: <strong id="stat-draws" class="font-mono-tech text-emerald-400">--</strong></span>
+        </div>
+      </div>
+
+      <!-- Presentation Mode -->
+      <div>
+        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-1.5">Presentation Mode</div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button data-layout="catalog" class="layout-btn btn-seg active py-1.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] text-slate-200 text-[11px]">Catalog Grid</button>
+          <button data-layout="diorama" class="layout-btn btn-seg py-1.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] text-slate-200 text-[11px]">Turini Diorama</button>
+        </div>
+      </div>
+
+      <!-- Lighting Mood Toggle -->
+      <div>
+        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-1.5">Alpine Atmosphere</div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button data-mood="night" class="mood-btn btn-seg active py-1.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] text-slate-200 text-[11px]">Turini Night Flares</button>
+          <button data-mood="day" class="mood-btn btn-seg py-1.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] text-slate-200 text-[11px]">Alpine Morning</button>
+        </div>
+      </div>
+
+      <!-- Inspection Helpers -->
+      <div>
+        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-1.5">Inspection Helpers</div>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button id="btn-scale" class="btn-seg active py-1.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] text-slate-200 text-[10px]">Evo Ghost: ON</button>
+          <button id="btn-snow" class="btn-seg active py-1.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] text-slate-200 text-[10px]">Snow: ON</button>
+          <button id="btn-wireframe" class="btn-seg py-1.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] text-slate-200 text-[10px]">Wire: OFF</button>
+        </div>
+      </div>
+
+      <!-- Asset Checklist Breakdown -->
+      <div class="bg-white/[0.04] rounded-xl p-2.5 border border-white/10 space-y-1">
+        <div class="text-[10px] uppercase tracking-wider text-rose-400 font-bold mb-1">8 Modular Builders Included</div>
+        <div id="asset-list" class="space-y-1 text-[10px] font-mono-tech text-slate-300"></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Bottom Prop Focus Camera Bar -->
+  <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1.5 max-w-[calc(100vw-1.5rem)]">
+    <div class="glass-panel p-1.5 rounded-2xl flex flex-wrap items-center justify-center gap-1">
+      <button data-focus="all" class="focus-btn btn-seg active px-2.5 py-1.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.16] text-slate-200 text-[11px] font-semibold">Overview</button>
+      <button data-focus="pines" class="focus-btn btn-seg px-2.5 py-1.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.16] text-slate-200 text-[11px] font-semibold">1. Snow Pines</button>
+      <button data-focus="parapet" class="focus-btn btn-seg px-2.5 py-1.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.16] text-slate-200 text-[11px] font-semibold">2. Stone Parapet</button>
+      <button data-focus="snowbank" class="focus-btn btn-seg px-2.5 py-1.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.16] text-slate-200 text-[11px] font-semibold">3. Snowbank &amp; Poles</button>
+      <button data-focus="signs" class="focus-btn btn-seg px-2.5 py-1.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.16] text-slate-200 text-[11px] font-semibold">4. Alpine Signs</button>
+      <button data-focus="flares" class="focus-btn btn-seg px-2.5 py-1.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.16] text-slate-200 text-[11px] font-semibold">5. Night Flares</button>
+      <button data-focus="cliff" class="focus-btn btn-seg px-2.5 py-1.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.16] text-slate-200 text-[11px] font-semibold">6. Ice Cliff Arch</button>
+      <button data-focus="chalet" class="focus-btn btn-seg px-2.5 py-1.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.16] text-slate-200 text-[11px] font-semibold">7. Turini Refuge</button>
+      <button data-focus="gantry" class="focus-btn btn-seg px-2.5 py-1.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.16] text-slate-200 text-[11px] font-semibold">8. ACM Gantry</button>
+    </div>
+    <div class="text-[10px] text-slate-300 font-semibold tracking-wide pointer-events-none bg-slate-900/60 px-3 py-0.5 rounded-full backdrop-blur-sm border border-white/10">
+      Left-drag to orbit · Scroll to zoom · Right-drag to pan · Toggle Turini Diorama for Night of the Long Knives
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODULAR PROP PACK C BUILDERS (Ready to extract to src/tracks/props/alpinePackC.js)
+       1. createAlpinePropMaterials()
+       2. 8 Self-Contained Modular Monte Carlo Alpine Builders (1u = 1m, Y=0 pivot)
+       3. Catalog Grid (Zero Floor Z-Fighting) + Assembled Col de Turini Diorama
+       ========================================================================= -->
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    // =========================================================================
+    // 1. SHARED PROCEDURAL TEXTURES & PBR MATERIALS FOR PROP PACK C
+    // =========================================================================
+    function createAlpinePropMaterials() {
+      const makeTex = (w, h, drawFn, repeat = false) => {
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        drawFn(c.getContext('2d'), w, h);
+        const t = new THREE.CanvasTexture(c);
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.anisotropy = 8;
+        if (repeat) { t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping; }
+        t.needsUpdate = true;
+        return t;
+      };
+
+      let seed = 1607; // Col de Turini elevation in meters!
+      const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+
+      // 1. Weathered European Alpes-Maritimes Stone Parapet Masonry
+      const stoneMasonryTex = makeTex(512, 256, (ctx, w, h) => {
+        // Dark mortar base
+        ctx.fillStyle = '#3b4048';
+        ctx.fillRect(0, 0, w, h);
+        const rows = 5;
+        const rowH = h / rows;
+        for (let r = 0; r < rows; r++) {
+          let x = -(r % 2) * 34;
+          while (x < w + 60) {
+            const bw = 54 + Math.floor(rand() * 44);
+            const shade = 112 + Math.floor(rand() * 42);
+            const warm = Math.floor(rand() * 14);
+            ctx.fillStyle = `rgb(${shade + warm}, ${shade + Math.floor(warm * 0.6)}, ${shade})`;
+            ctx.fillRect(x + 3, r * rowH + 3, bw - 6, rowH - 6);
+            // Subtle chisel highlight on top edge of stone block
+            ctx.fillStyle = 'rgba(255,255,255,0.14)';
+            ctx.fillRect(x + 4, r * rowH + 4, bw - 8, 5);
+            // Subtle alpine moss/frost pocket in crevices
+            if (rand() > 0.68) {
+              ctx.fillStyle = rand() > 0.5 ? 'rgba(226, 238, 252, 0.35)' : 'rgba(72, 92, 68, 0.34)';
+              ctx.fillRect(x + 5, r * rowH + rowH - 12, bw - 14, 7);
+            }
+            x += bw;
+          }
+        }
+        // Snow-frost dusting near top of parapet
+        const topSnow = ctx.createLinearGradient(0, 0, 0, h * 0.28);
+        topSnow.addColorStop(0.0, 'rgba(241, 247, 255, 0.65)');
+        topSnow.addColorStop(1.0, 'rgba(241, 247, 255, 0.0)');
+        ctx.fillStyle = topSnow;
+        ctx.fillRect(0, 0, w, h * 0.28);
+      }, true);
+
+      // 2. French Alpine Orange/White Snow-Depth Marker Pole (Jalon de déneigement)
+      const snowPoleTex = makeTex(64, 512, (ctx, w, h) => {
+        ctx.fillStyle = '#f97316';
+        ctx.fillRect(0, 0, w, h);
+        // Reflective white alpine measurement bands near top
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(0, 40, w, 52);
+        ctx.fillRect(0, 148, w, 52);
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(0, 0, w, 24);
+      });
+
+      // 3. Authentic French Alpine Mountain Signage Set (x4)
+      // (a) Iconic Col de Turini 1607m Summit Pass Plaque
+      const colTuriniSignTex = makeTex(512, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#f8fafc'; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 12; ctx.strokeRect(8, 8, w - 16, h - 16);
+        // French departmental road D2566 yellow badge at top
+        ctx.fillStyle = '#facc15'; ctx.fillRect(w * 0.36, 22, w * 0.28, 44);
+        ctx.strokeStyle = '#111827'; ctx.lineWidth = 4; ctx.strokeRect(w * 0.36, 22, w * 0.28, 44);
+        ctx.fillStyle = '#111827';
+        ctx.font = '900 28px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('D 2566', w * 0.5, 45);
+        ctx.font = '900 54px Inter, sans-serif';
+        ctx.fillText('COL DE TURINI', w * 0.5, 134);
+        ctx.fillStyle = '#1d4ed8';
+        ctx.font = '800 38px JetBrains Mono, monospace';
+        ctx.fillText('ALT. 1607 m', w * 0.5, 202);
+      });
+
+      // (b) Red-Bordered European Snow / Black Ice Hazard Triangle
+      const iceHazardTex = makeTex(256, 256, (ctx, w, h) => {
+        ctx.clearRect(0, 0, w, h);
+        ctx.beginPath();
+        ctx.moveTo(w * 0.5, 14); ctx.lineTo(w - 14, h - 20); ctx.lineTo(14, h - 20);
+        ctx.closePath();
+        ctx.fillStyle = '#f8fafc'; ctx.fill();
+        ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 22; ctx.lineJoin = 'round'; ctx.stroke();
+        // Crisp snowflake / black-ice icon in center
+        ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 10; ctx.lineCap = 'round';
+        const cx = w * 0.5, cy = h * 0.64;
+        for (let k = 0; k < 3; k++) {
+          const a = (k / 3) * Math.PI;
+          ctx.beginPath();
+          ctx.moveTo(cx - Math.cos(a) * 44, cy - Math.sin(a) * 44);
+          ctx.lineTo(cx + Math.cos(a) * 44, cy + Math.sin(a) * 44);
+          ctx.stroke();
+        }
+      });
+
+      // (c) Blue & White French Hairpin Curve Chevron Board (Balise J4)
+      const frenchChevronTex = makeTex(256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#1d4ed8'; ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.moveTo(w * 0.16, h * 0.08); ctx.lineTo(w * 0.50, h * 0.08);
+        ctx.lineTo(w * 0.86, h * 0.50); ctx.lineTo(w * 0.50, h * 0.92);
+        ctx.lineTo(w * 0.16, h * 0.92); ctx.lineTo(w * 0.50, h * 0.50);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 10; ctx.strokeRect(5, 5, w - 10, h - 10);
+      });
+
+      // (d) Blue Round Mandatory Snow Chains / Studded Tires Sign (B26)
+      const chainsSignTex = makeTex(256, 256, (ctx, w, h) => {
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = '#1d4ed8';
+        ctx.beginPath(); ctx.arc(w / 2, h / 2, 118, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 12;
+        ctx.beginPath(); ctx.arc(w / 2, h / 2, 108, 0, Math.PI * 2); ctx.stroke();
+        // Tire silhouette + snow chain cross-links
+        ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 18;
+        ctx.beginPath(); ctx.arc(w / 2, h / 2, 54, 0, Math.PI * 2); ctx.stroke();
+        ctx.lineWidth = 7;
+        for (let k = 0; k < 8; k++) {
+          const a = (k / 8) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(w / 2 + Math.cos(a) * 34, h / 2 + Math.sin(a) * 34);
+          ctx.lineTo(w / 2 + Math.cos(a) * 72, h / 2 + Math.sin(a) * 72);
+          ctx.stroke();
+        }
+      });
+
+      // 4. Radial Crimson Flare Glow & Soft Warm Window Glow
+      const flareGlowTex = makeTex(256, 256, (ctx, w, h) => {
+        const g = ctx.createRadialGradient(w / 2, h / 2, 4, w / 2, h / 2, w / 2);
+        g.addColorStop(0.00, 'rgba(255, 240, 230, 1.0)');
+        g.addColorStop(0.22, 'rgba(255, 62, 56, 0.85)');
+        g.addColorStop(0.55, 'rgba(220, 20, 40, 0.28)');
+        g.addColorStop(1.00, 'rgba(180, 10, 20, 0.0)');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+      });
+
+      const warmPoolTex = makeTex(256, 256, (ctx, w, h) => {
+        const g = ctx.createRadialGradient(w / 2, h / 2, 4, w / 2, h / 2, w / 2);
+        g.addColorStop(0.00, 'rgba(255, 224, 150, 0.92)');
+        g.addColorStop(0.45, 'rgba(245, 158, 66, 0.34)');
+        g.addColorStop(1.00, 'rgba(245, 130, 40, 0.0)');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+      });
+
+      // 5. ACM Rallye Monte-Carlo Overhead Gantry Banner
+      const acmBannerTex = makeTex(1024, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#991b1b'; ctx.fillRect(0, 0, w, h);
+        // Classic Monaco red/white diamond lozenge pattern at left & right flanks
+        const dW = 36, dH = 44;
+        for (let r = 0; r < 6; r++) {
+          for (let c = 0; c < 4; c++) {
+            ctx.fillStyle = (r + c) % 2 === 0 ? '#f8fafc' : '#b91c1c';
+            ctx.fillRect(c * dW, r * dH, dW, dH);
+            ctx.fillRect(w - (c + 1) * dW, r * dH, dW, dH);
+          }
+        }
+        // Crisp gold Monaco crest accent lines
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(144, 0, w - 288, 16);
+        ctx.fillRect(144, h - 16, w - 288, 16);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 66px Inter, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('RALLYE MONTE-CARLO', w * 0.5, h * 0.41);
+        ctx.fillStyle = '#fde68a';
+        ctx.font = '800 34px JetBrains Mono, monospace';
+        ctx.fillText('COL DE TURINI · SS15 · 1607m', w * 0.5, h * 0.74);
+      });
+
+      const acmPillarTex = makeTex(256, 512, (ctx, w, h) => {
+        ctx.fillStyle = '#991b1b'; ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#f8fafc'; ctx.fillRect(0, 0, w, 72); ctx.fillRect(0, h - 72, w, 72);
+        ctx.save();
+        ctx.translate(w * 0.5, h * 0.5); ctx.rotate(-Math.PI / 2);
+        ctx.fillStyle = '#ffffff'; ctx.font = '900 54px Inter, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('ACM  MONACO', 0, 0);
+        ctx.restore();
+      });
+
+      // 6. Chalet Illuminated Multi-Pane Window Texture
+      const chaletWindowTex = makeTex(256, 256, (ctx, w, h) => {
+        const g = ctx.createLinearGradient(0, 0, 0, h);
+        g.addColorStop(0, '#ffdfa0');
+        g.addColorStop(1, '#f59e0b');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+        // Dark timber mullions
+        ctx.fillStyle = '#3b2416';
+        ctx.fillRect(0, 0, w, 16); ctx.fillRect(0, h - 16, w, 16);
+        ctx.fillRect(0, 0, 16, h); ctx.fillRect(w - 16, 0, 16, h);
+        ctx.fillRect(w * 0.46, 0, w * 0.08, h);
+        ctx.fillRect(0, h * 0.46, w, h * 0.08);
+      });
+
+      const refugeSignTex = makeTex(512, 96, (ctx, w, h) => {
+        ctx.fillStyle = '#3b2416'; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 6; ctx.strokeRect(5, 5, w - 10, h - 10);
+        ctx.fillStyle = '#fef3c7';
+        ctx.font = 'italic 800 38px Inter, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('AUBERGE DU TURINI', w * 0.5, h * 0.54);
+      });
+
+      // 7. Mixed Alpine Wet Tarmac & Packed Snow-Patch Road Texture (for Turini Diorama!)
+      const turiniRoadTex = makeTex(512, 512, (ctx, w, h) => {
+        // Dark glistening alpine tarmac core
+        ctx.fillStyle = '#252c36';
+        ctx.fillRect(0, 0, w, h);
+        for (let i = 0; i < 6500; i++) {
+          const v = 30 + Math.floor(rand() * 34);
+          ctx.fillStyle = `rgba(${v},${v + 4},${v + 10},0.42)`;
+          ctx.fillRect(rand() * w, rand() * h, 2 + rand() * 3, 2 + rand() * 3);
+        }
+        // Packed snow & slush encroaching from both road shoulders!
+        const leftSnow = ctx.createLinearGradient(0, 0, w * 0.30, 0);
+        leftSnow.addColorStop(0.0, 'rgba(232, 241, 252, 0.96)');
+        leftSnow.addColorStop(0.55, 'rgba(218, 232, 246, 0.62)');
+        leftSnow.addColorStop(1.0, 'rgba(200, 218, 236, 0.0)');
+        ctx.fillStyle = leftSnow; ctx.fillRect(0, 0, w * 0.30, h);
+
+        const rightSnow = ctx.createLinearGradient(w * 0.70, 0, w, 0);
+        rightSnow.addColorStop(0.0, 'rgba(200, 218, 236, 0.0)');
+        rightSnow.addColorStop(0.45, 'rgba(218, 232, 246, 0.62)');
+        rightSnow.addColorStop(1.0, 'rgba(232, 241, 252, 0.96)');
+        ctx.fillStyle = rightSnow; ctx.fillRect(w * 0.70, 0, w * 0.30, h);
+
+        // Drifted icy white snow tongue patches crossing the wet asphalt!
+        for (let i = 0; i < 18; i++) {
+          const sx = w * (0.12 + rand() * 0.76);
+          const sy = rand() * h;
+          const rx = 28 + rand() * 58, ry = 18 + rand() * 44;
+          const sg = ctx.createRadialGradient(sx, sy, 4, sx, sy, rx);
+          sg.addColorStop(0, 'rgba(236, 244, 255, 0.72)');
+          sg.addColorStop(1, 'rgba(220, 234, 248, 0.0)');
+          ctx.fillStyle = sg;
+          ctx.beginPath(); ctx.ellipse(sx, sy, rx, ry, rand() * Math.PI, 0, Math.PI * 2); ctx.fill();
+        }
+        // Faint dashed white French mountain centerline peeking through slush
+        ctx.fillStyle = 'rgba(241, 245, 249, 0.55)';
+        for (let y = 16; y < h; y += 96) ctx.fillRect(w * 0.488, y, w * 0.024, 48);
+      }, true);
+      turiniRoadTex.repeat.set(1, 3);
+
+      // 8. Soft Circular Snowflake Particle Sprite
+      const snowFlakeTex = makeTex(64, 64, (ctx, w, h) => {
+        const g = ctx.createRadialGradient(w / 2, h / 2, 2, w / 2, h / 2, w / 2);
+        g.addColorStop(0, 'rgba(255,255,255,0.95)');
+        g.addColorStop(0.6, 'rgba(226,240,255,0.45)');
+        g.addColorStop(1, 'rgba(226,240,255,0.0)');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+      });
+
+      return {
+        bark: new THREE.MeshStandardMaterial({ color: 0x3f2f23, roughness: 0.95 }),
+        alpineGreen: new THREE.MeshStandardMaterial({ color: 0x1a3829, roughness: 0.88, flatShading: true }),
+        alpineDark: new THREE.MeshStandardMaterial({ color: 0x142b21, roughness: 0.90, flatShading: true }),
+        snow: new THREE.MeshStandardMaterial({ color: 0xe6eff9, roughness: 0.72, metalness: 0.04, flatShading: true }),
+        snowSmooth: new THREE.MeshStandardMaterial({ color: 0xecf4fc, roughness: 0.65, metalness: 0.05 }),
+        iceCrystal: new THREE.MeshPhysicalMaterial({ color: 0xbae6fd, roughness: 0.14, metalness: 0.08, clearcoat: 1.0, transparent: true, opacity: 0.78 }),
+        stoneMasonry: new THREE.MeshStandardMaterial({ map: stoneMasonryTex, roughness: 0.92, metalness: 0.04 }),
+        stoneCap: new THREE.MeshStandardMaterial({ color: 0x9ca4ae, roughness: 0.86, flatShading: true }),
+        cliffRock: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, flatShading: true }),
+        snowPole: new THREE.MeshStandardMaterial({ map: snowPoleTex, roughness: 0.42 }),
+        steel: new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.62, roughness: 0.40 }),
+        darkSteel: new THREE.MeshStandardMaterial({ color: 0x262f3c, metalness: 0.58, roughness: 0.48 }),
+        signTurini: new THREE.MeshStandardMaterial({ map: colTuriniSignTex, roughness: 0.36 }),
+        signIce: new THREE.MeshStandardMaterial({ map: iceHazardTex, transparent: true, alphaTest: 0.25, roughness: 0.36, side: THREE.DoubleSide }),
+        signChevron: new THREE.MeshStandardMaterial({ map: frenchChevronTex, emissive: 0x1e3a8a, emissiveMap: frenchChevronTex, emissiveIntensity: 0.28, roughness: 0.38 }),
+        signChains: new THREE.MeshStandardMaterial({ map: chainsSignTex, transparent: true, alphaTest: 0.25, roughness: 0.36, side: THREE.DoubleSide }),
+        flareCore: new THREE.MeshBasicMaterial({ color: 0xffd0c8 }),
+        flareTube: new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.55 }),
+        flareHalo: new THREE.MeshBasicMaterial({
+          map: flareGlowTex, color: 0xff2a36, transparent: true, opacity: 0.92,
+          blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+        }),
+        flarePool: new THREE.MeshBasicMaterial({
+          map: flareGlowTex, color: 0xff2430, transparent: true, opacity: 0.52,
+          blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2
+        }),
+        warmPool: new THREE.MeshBasicMaterial({
+          map: warmPoolTex, color: 0xffb347, transparent: true, opacity: 0.38,
+          blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2
+        }),
+        chaletPlaster: new THREE.MeshStandardMaterial({ color: 0xd6cfc2, roughness: 0.90 }),
+        chaletTimber: new THREE.MeshStandardMaterial({ color: 0x4b3120, roughness: 0.88 }),
+        chaletShutter: new THREE.MeshStandardMaterial({ color: 0x8f1d24, roughness: 0.72 }),
+        chaletWindow: new THREE.MeshStandardMaterial({ map: chaletWindowTex, emissive: 0xffb84d, emissiveMap: chaletWindowTex, emissiveIntensity: 1.15, roughness: 0.25 }),
+        refugeSign: new THREE.MeshStandardMaterial({ map: refugeSignTex, emissive: 0xffcf70, emissiveMap: refugeSignTex, emissiveIntensity: 0.35, roughness: 0.40 }),
+        acmBanner: new THREE.MeshStandardMaterial({ map: acmBannerTex, emissive: 0x551212, emissiveMap: acmBannerTex, emissiveIntensity: 0.32, roughness: 0.36 }),
+        acmPillar: new THREE.MeshStandardMaterial({ map: acmPillarTex, roughness: 0.42 }),
+        skin: new THREE.MeshStandardMaterial({ color: 0xe6be9e, roughness: 0.82, flatShading: true }),
+        pants: new THREE.MeshStandardMaterial({ color: 0x1e2532, roughness: 0.90, flatShading: true }),
+        parkaColors: [0xdc2626, 0x1d4ed8, 0xf59e0b, 0x0f766e, 0xe2e8f0].map(
+          (hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.82, flatShading: true })
+        ),
+        turiniRoad: new THREE.MeshStandardMaterial({ map: turiniRoadTex, roughness: 0.58, metalness: 0.12 }),
+        snowFlakeTex
+      };
+    }
+
+    function countTris(obj) {
+      let t = 0;
+      obj.traverse((o) => {
+        if (o.isMesh && o.geometry) {
+          const g = o.geometry;
+          t += g.index ? g.index.count / 3 : (g.attributes.position ? g.attributes.position.count / 3 : 0);
+        }
+      });
+      return Math.round(t);
+    }
+
+    const addM = (parent, geo, mat, pos = [0, 0, 0], rot = [0, 0, 0], cast = true) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(pos[0], pos[1], pos[2]);
+      m.rotation.set(rot[0], rot[1], rot[2]);
+      m.castShadow = cast;
+      m.receiveShadow = true;
+      parent.add(m);
+      return m;
+    };
+
+    // =========================================================================
+    // 2. MODULAR MONTE CARLO ALPINE BUILDERS (1.0u = 1.0m, Y = 0 GROUND PIVOT)
+    // =========================================================================
+
+    // PROP 1: Snow-Dusted Alpine Pines & Winter Larch Trio (<= 96 tris per tree!)
+    function buildSnowAlpinePines(mats) {
+      const grp = new THREE.Group();
+      grp.name = 'Prop_SnowAlpinePinesTrio';
+
+      const makeSnowPine = (hScale, rScale, greenMat) => {
+        const t = new THREE.Group();
+        addM(t, new THREE.CylinderGeometry(0.16 * rScale, 0.30 * rScale, 2.2 * hScale, 6), mats.bark, [0, 1.1 * hScale, 0]);
+        // 3 conifer tiers, each crowned with a crisp layered snow-cap cone!
+        [
+          { y: 3.2, r: 2.05, h: 3.2 },
+          { y: 5.2, r: 1.55, h: 2.9 },
+          { y: 7.0, r: 1.02, h: 2.5 }
+        ].forEach(({ y, r, h }) => {
+          addM(t, new THREE.ConeGeometry(r * rScale, h * hScale, 7), greenMat, [0, y * hScale, 0]);
+          addM(t, new THREE.ConeGeometry(r * rScale * 0.90, h * hScale * 0.62, 7), mats.snow, [0, (y + h * 0.22) * hScale, 0]);
+        });
+        return t;
+      };
+
+      const p1 = makeSnowPine(1.08, 1.00, mats.alpineGreen); p1.position.set(-3.1, 0, 0.2); grp.add(p1);
+      const p2 = makeSnowPine(0.84, 0.92, mats.alpineDark);  p2.position.set( 0.0, 0, -0.5); grp.add(p2);
+
+      // Variant C: Gnarled High-Altitude Winter Larch with Frost-Dusted Bare Limbs
+      const larch = new THREE.Group();
+      larch.position.set(3.0, 0, 0.3);
+      addM(larch, new THREE.CylinderGeometry(0.10, 0.24, 5.2, 6), mats.bark, [0, 2.6, 0], [0.04, 0, -0.05]);
+      [
+        { p: [-0.62, 3.2, 0.15], r: [0.1, 0, 0.72], len: 1.7 },
+        { p: [ 0.58, 3.8, -0.1], r: [-0.1, 0, -0.68], len: 1.5 },
+        { p: [-0.45, 4.4, -0.2], r: [-0.2, 0, 0.58], len: 1.2 },
+        { p: [ 0.42, 4.9, 0.15], r: [0.2, 0, -0.52], len: 1.0 }
+      ].forEach((b) => {
+        addM(larch, new THREE.CylinderGeometry(0.035, 0.075, b.len, 5), mats.bark, b.p, b.r);
+        addM(larch, new THREE.BoxGeometry(0.07, b.len * 0.78, 0.06), mats.snow, [b.p[0], b.p[1] + 0.06, b.p[2]], b.r, false);
+      });
+      grp.add(larch);
+
+      return grp;
+    }
+
+    // PROP 2: Old European Stone Parapet Bridge Wall & Roadside Stone Bollards (6.0m)
+    function buildStoneParapetWall(mats) {
+      const grp = new THREE.Group();
+      grp.name = 'Prop_EuropeanStoneParapet_6m';
+
+      // Main weathered stone masonry wall (6.0m wide x 0.92m high x 0.56m thick)
+      addM(grp, new THREE.BoxGeometry(6.0, 0.86, 0.54), mats.stoneMasonry, [0, 0.43, 0]);
+      // Heavy bevelled granite coping capstones + thick pillowed snow cap on top
+      addM(grp, new THREE.BoxGeometry(6.06, 0.12, 0.62), mats.stoneCap, [0, 0.90, 0]);
+      addM(grp, new THREE.BoxGeometry(5.96, 0.09, 0.52), mats.snow, [0, 0.99, 0]);
+
+      // 3 stone reinforcing pilasters + dark arched rainwater drainage scuppers at base
+      [-2.85, 0.0, 2.85].forEach((px) => {
+        addM(grp, new THREE.BoxGeometry(0.48, 0.98, 0.64), mats.stoneMasonry, [px, 0.49, 0]);
+        addM(grp, new THREE.BoxGeometry(0.54, 0.10, 0.68), mats.snow, [px, 1.02, 0]);
+      });
+      [-1.45, 1.45].forEach((sx) => {
+        addM(grp, new THREE.BoxGeometry(0.32, 0.22, 0.58), mats.darkSteel, [sx, 0.11, 0], [0, 0, 0], false);
+      });
+
+      // Pair of classic French Alpine stone cliffside bollards (bornes) standing beside wall end
+      [3.65, 4.45].forEach((bx, idx) => {
+        addM(grp, new THREE.CylinderGeometry(0.14, 0.18, 0.72, 6), mats.stoneCap, [bx, 0.36, 0.05]);
+        addM(grp, new THREE.SphereGeometry(0.14, 8, 6), mats.snow, [bx, 0.73, 0.05], [0, 0, 0], false);
+        // Subtle red reflective band around stone bollard
+        if (idx === 0) addM(grp, new THREE.CylinderGeometry(0.156, 0.162, 0.08, 6), mats.flareTube, [bx, 0.56, 0.05], [0, 0, 0], false);
+      });
+
+      return grp;
+    }
+
+    // PROP 3: Sculpted Roadside Snowbanks & Orange Snow-Depth Marker Poles (6.0m)
+    function buildSnowbanksAndPoles(mats) {
+      const grp = new THREE.Group();
+      grp.name = 'Prop_SnowbanksAndMarkerPoles_6m';
+
+      // Sculpted low-poly plowed snowbank drift running 6.0m along X
+      const geo = new THREE.CylinderGeometry(0.55, 1.18, 6.0, 7, 6);
+      geo.rotateZ(Math.PI / 2);
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const vx = pos.getX(i), vy = pos.getY(i), vz = pos.getZ(i);
+        // Flatten base at Y = 0 and sculpt asymmetric wind-carved snow ridge!
+        const yClamped = Math.max(0, (vy + 0.55) * 0.72);
+        const ripple = Math.sin(vx * 1.15 + vz * 1.8) * 0.11;
+        pos.setXYZ(i, vx, Math.max(0, yClamped + (yClamped > 0.05 ? ripple : 0)), vz * 0.92);
+      }
+      geo.computeVertexNormals();
+      addM(grp, geo, mats.snow, [0, 0.0, 0]);
+
+      // 3 Tall Orange/White Alpine Snow-Depth Marker Poles (2.45m tall) planted cleanly in the snowbank!
+      [-2.35, 0.0, 2.35].forEach((px, idx) => {
+        const tilt = idx === 1 ? 0.04 : -0.03;
+        addM(grp, new THREE.CylinderGeometry(0.036, 0.042, 2.45, 8), mats.snowPole, [px, 1.225, 0.15], [tilt, 0, 0]);
+        addM(grp, new THREE.CylinderGeometry(0.044, 0.044, 0.05, 8), mats.darkSteel, [px, 2.45, 0.15 + tilt * 1.2], [tilt, 0, 0]);
+      });
+
+      return grp;
+    }
+
+    // PROP 4: French Alpine Mountain Signage Set (Col de Turini, Ice Warning, Blue Chevron, Chains)
+    function buildAlpineSignSet(mats) {
+      const grp = new THREE.Group();
+      grp.name = 'Prop_FrenchAlpineSignage_x4';
+
+      // 1. Col de Turini 1607m Summit Pass Board (x = -1.95)
+      const pass = new THREE.Group();
+      pass.position.set(-1.95, 0, 0);
+      [-0.42, 0.42].forEach((px) => addM(pass, new THREE.CylinderGeometry(0.034, 0.038, 2.15, 7), mats.steel, [px, 1.075, -0.04]));
+      addM(pass, new THREE.BoxGeometry(1.18, 0.62, 0.040), [mats.steel, mats.steel, mats.steel, mats.steel, mats.signTurini, mats.steel], [0, 1.92, 0]);
+      addM(pass, new THREE.BoxGeometry(1.18, 0.055, 0.070), mats.snow, [0, 2.25, 0]);
+      grp.add(pass);
+
+      // 2. Red-Bordered Snow / Black-Ice Warning Triangle (x = -0.52)
+      const ice = new THREE.Group();
+      ice.position.set(-0.52, 0, 0);
+      addM(ice, new THREE.CylinderGeometry(0.034, 0.038, 2.25, 7), mats.steel, [0, 1.125, -0.04]);
+      addM(ice, new THREE.PlaneGeometry(0.84, 0.84), mats.signIce, [0, 2.15, 0.01], [0, 0, 0], false);
+      grp.add(ice);
+
+      // 3. Blue & White French Hairpin Curve Chevron (Balise J4, x = +0.62)
+      const chev = new THREE.Group();
+      chev.position.set(0.62, 0, 0);
+      addM(chev, new THREE.CylinderGeometry(0.036, 0.040, 1.72, 7), mats.steel, [0, 0.86, -0.04]);
+      addM(chev, new THREE.BoxGeometry(0.76, 0.72, 0.042), [mats.steel, mats.steel, mats.steel, mats.steel, mats.signChevron, mats.steel], [0, 1.54, 0]);
+      addM(chev, new THREE.BoxGeometry(0.76, 0.05, 0.065), mats.snow, [0, 1.92, 0]);
+      grp.add(chev);
+
+      // 4. Mandatory Snow Chains / Studded Tires Round Sign (B26, x = +1.72)
+      const chains = new THREE.Group();
+      chains.position.set(1.72, 0, 0);
+      addM(chains, new THREE.CylinderGeometry(0.034, 0.038, 2.30, 7), mats.steel, [0, 1.15, -0.04]);
+      addM(chains, new THREE.PlaneGeometry(0.76, 0.76), mats.signChains, [0, 2.18, 0.01], [0, 0, 0], false);
+      grp.add(chains);
+
+      return grp;
+    }
+
+    // PROP 5: Night Stage Roadside Magnesium Flares, Brazier & Winter Spectator Cluster
+    function buildNightFlareCluster(mats) {
+      const grp = new THREE.Group();
+      grp.name = 'Prop_NightFlaresAndSpectators';
+
+      // Helper: Winter-clad Monte Carlo fan figure (heavy parka + knitted beanie)
+      const makeWinterFan = (parkaMat, holdFlare = false) => {
+        const p = new THREE.Group();
+        addM(p, new THREE.CylinderGeometry(0.075, 0.06, 0.78, 5), mats.pants, [-0.10, 0.39, 0]);
+        addM(p, new THREE.CylinderGeometry(0.075, 0.06, 0.78, 5), mats.pants, [ 0.10, 0.39, 0]);
+        addM(p, new THREE.CylinderGeometry(0.20, 0.18, 0.66, 6), parkaMat, [0, 1.08, 0]);
+        addM(p, new THREE.DodecahedronGeometry(0.135, 0), mats.skin, [0, 1.55, 0]);
+        addM(p, new THREE.SphereGeometry(0.145, 7, 5, 0, Math.PI * 2, 0, Math.PI * 0.6), parkaMat, [0, 1.60, 0]);
+        // Arms
+        addM(p, new THREE.CylinderGeometry(0.05, 0.045, 0.50, 5), parkaMat, [-0.25, 1.10, 0.05], [0.2, 0, 0.18]);
+        addM(p, new THREE.CylinderGeometry(0.05, 0.045, 0.52, 5), parkaMat, [ 0.25, holdFlare ? 1.46 : 1.12, 0.08], [holdFlare ? -0.55 : 0.2, 0, holdFlare ? -0.35 : -0.18]);
+        if (holdFlare) {
+          addM(p, new THREE.CylinderGeometry(0.024, 0.024, 0.30, 8), mats.flareTube, [0.42, 1.78, 0.24], [0.15, 0, -0.20]);
+          addM(p, new THREE.SphereGeometry(0.055, 8, 6), mats.flareCore, [0.45, 1.94, 0.26], [0, 0, 0], false);
+          const halo = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6), mats.flareHalo);
+          halo.position.set(0.45, 1.96, 0.26);
+          halo.userData.isFlareBillboard = true;
+          halo.userData.phase = 1.4;
+          p.add(halo);
+        }
+        return p;
+      };
+
+      // Ground-Planted Burning Red Magnesium Roadside Flares (Left & Right)
+      [-1.75, 1.75].forEach((fx, idx) => {
+        const fl = new THREE.Group();
+        fl.position.set(fx, 0, 0.65);
+        addM(fl, new THREE.CylinderGeometry(0.026, 0.028, 0.34, 8), mats.flareTube, [0, 0.17, 0], [0.14, 0, idx === 0 ? 0.16 : -0.16]);
+        addM(fl, new THREE.SphereGeometry(0.062, 8, 6), mats.flareCore, [idx === 0 ? -0.03 : 0.03, 0.35, 0.03], [0, 0, 0], false);
+        const halo = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2), mats.flareHalo);
+        halo.position.set(0, 0.55, 0.04);
+        halo.userData.isFlareBillboard = true;
+        halo.userData.phase = idx * 2.1;
+        fl.add(halo);
+
+        const pool = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 6.4), mats.flarePool);
+        pool.rotation.x = -Math.PI / 2;
+        pool.position.set(0, 0.03, 0);
+        pool.userData.isNightGlow = true;
+        fl.add(pool);
+        grp.add(fl);
+      });
+
+      // Glowing Roadside Steel Fire Drum (warming spectators in sub-zero Turini night!)
+      addM(grp, new THREE.CylinderGeometry(0.30, 0.30, 0.88, 10), mats.darkSteel, [0.0, 0.44, -0.35]);
+      addM(grp, new THREE.DodecahedronGeometry(0.24, 0), mats.flareCore, [0.0, 0.88, -0.35], [0, 0, 0], false);
+      const fireHalo = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4), mats.flareHalo);
+      fireHalo.position.set(0.0, 1.05, -0.35);
+      fireHalo.userData.isFlareBillboard = true;
+      fireHalo.userData.phase = 3.2;
+      grp.add(fireHalo);
+
+      // 3 Bundled-Up Spectators (1 waving a crimson flare overhead!)
+      const s1 = makeWinterFan(mats.parkaColors[0], true);  s1.position.set(-0.92, 0, -0.10); s1.rotation.y =  0.22; grp.add(s1);
+      const s2 = makeWinterFan(mats.parkaColors[1], false); s2.position.set( 0.82, 0, -0.25); s2.rotation.y = -0.30; grp.add(s2);
+      const s3 = makeWinterFan(mats.parkaColors[2], false); s3.position.set( 1.25, 0, -0.82); s3.rotation.y = -0.52; grp.add(s3);
+
+      return grp;
+    }
+
+    // PROP 6: Alpine Limestone Cliff Overhang, Stone Gallery Rib & Hanging Icicles (6.0m)
+    function buildIceCliffGallery(mats) {
+      const grp = new THREE.Group();
+      grp.name = 'Prop_AlpineIceCliffArch_6m';
+
+      // Faceted limestone cliff block with vertex-colored snow shelves
+      const makeCliffChunk = (w, h, d, seedOff) => {
+        const g = new THREE.BoxGeometry(w, h, d, 4, 4, 3).toNonIndexed();
+        const pos = g.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const vx = pos.getX(i), vy = pos.getY(i), vz = pos.getZ(i);
+          const n = Math.sin(vx * 1.4 + seedOff) * Math.cos(vy * 1.6 - seedOff) * Math.sin(vz * 1.8);
+          pos.setXYZ(i, vx + n * 0.22, vy + n * 0.14, vz + (vy > 0.2 ? n * 0.28 : n * 0.08));
+        }
+        g.computeVertexNormals();
+        const nrm = g.attributes.normal;
+        const colors = new Float32Array(pos.count * 3);
+        const cDark = new THREE.Color(0x3a414c), cLight = new THREE.Color(0x636c7a), cSnow = new THREE.Color(0xe6effa), tmp = new THREE.Color();
+        for (let i = 0; i < pos.count; i++) {
+          const ny = nrm.getY(i);
+          tmp.copy(cDark).lerp(cLight, THREE.MathUtils.clamp((ny + 0.6) * 0.75, 0, 1));
+          if (ny > 0.45) tmp.lerp(cSnow, THREE.MathUtils.smoothstep(ny, 0.45, 0.85) * 0.92);
+          colors[i * 3] = tmp.r; colors[i * 3 + 1] = tmp.g; colors[i * 3 + 2] = tmp.b;
+        }
+        g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        return g;
+      };
+
+      // Massive sloped alpine rock buttress + overhanging rock gallery roof slab
+      addM(grp, makeCliffChunk(6.0, 4.4, 2.2, 1.3), mats.cliffRock, [0, 2.2, -0.95]);
+      addM(grp, makeCliffChunk(5.8, 0.95, 1.85, 4.1), mats.cliffRock, [0, 4.35, 0.15]);
+
+      // Iconic weathered French stone gallery support piers framing road edge
+      [-2.65, 2.65].forEach((px) => {
+        addM(grp, new THREE.BoxGeometry(0.68, 4.2, 0.78), mats.stoneMasonry, [px, 2.1, 0.55]);
+      });
+      // Arched stone lintel spanning the 2 piers
+      addM(grp, new THREE.BoxGeometry(6.0, 0.58, 0.82), mats.stoneMasonry, [0, 4.10, 0.55]);
+
+      // Translucent Hanging Alpine Icicles along the rock overhang!
+      for (let i = 0; i < 11; i++) {
+        const ix = -2.2 + i * 0.44;
+        const len = 0.34 + ((i * 37) % 5) * 0.13;
+        const icicle = addM(grp, new THREE.ConeGeometry(0.052, len, 5), mats.iceCrystal, [ix, 3.82 - len * 0.5, 0.92], [Math.PI, 0, 0], false);
+        icicle.receiveShadow = false;
+      }
+
+      return grp;
+    }
+
+    // PROP 7: Col de Turini Alpine Stone Refuge / Chalet (Landmark Building!)
+    function buildTuriniRefugeChalet(mats) {
+      const grp = new THREE.Group();
+      grp.name = 'Prop_TuriniSummitRefuge';
+
+      // Heavy stone foundation plinth + warm stucco/timber upper alpine walls
+      addM(grp, new THREE.BoxGeometry(7.2, 1.65, 5.2), mats.stoneMasonry, [0, 0.825, 0]);
+      addM(grp, new THREE.BoxGeometry(7.0, 2.45, 5.0), mats.chaletPlaster, [0, 2.85, 0]);
+      // Timber corner quoins & eaves beams
+      [[-3.48, -2.48], [3.48, -2.48], [-3.48, 2.48], [3.48, 2.48]].forEach(([cx, cz]) => {
+        addM(grp, new THREE.BoxGeometry(0.24, 2.50, 0.24), mats.chaletTimber, [cx, 2.85, cz]);
+      });
+
+      // Steep pitched snow-laden Alpine gable roof (extruded triangle profile along X)
+      const roofShape = new THREE.Shape();
+      roofShape.moveTo(-3.15, 0.0);
+      roofShape.lineTo( 0.0,  2.25);
+      roofShape.lineTo( 3.15, 0.0);
+      roofShape.lineTo( 2.80, -0.24);
+      roofShape.lineTo( 0.0,  1.88);
+      roofShape.lineTo(-2.80, -0.24);
+      roofShape.closePath();
+
+      const roofGeo = new THREE.ExtrudeGeometry(roofShape, { depth: 8.1, bevelEnabled: false });
+      roofGeo.rotateY(Math.PI / 2);
+      roofGeo.translate(-4.05, 4.02, 0);
+      addM(grp, roofGeo, mats.chaletTimber);
+
+      // Thick bright white snow blanket sitting cleanly on both pitched roof slopes
+      [-1, 1].forEach((side) => {
+        addM(grp, new THREE.BoxGeometry(8.16, 0.22, 3.82), mats.snowSmooth, [0, 5.22, side * 1.54], [side * 0.62, 0, 0]);
+      });
+
+      // Stone gable filler walls + stone chimney stack
+      const gableShape = new THREE.Shape();
+      gableShape.moveTo(-2.5, 0); gableShape.lineTo(0, 1.9); gableShape.lineTo(2.5, 0); gableShape.closePath();
+      const gableGeo = new THREE.ExtrudeGeometry(gableShape, { depth: 6.96, bevelEnabled: false });
+      gableGeo.rotateY(Math.PI / 2);
+      gableGeo.translate(-3.48, 4.05, 0);
+      addM(grp, gableGeo, mats.chaletPlaster);
+
+      addM(grp, new THREE.BoxGeometry(0.86, 1.85, 0.86), mats.stoneMasonry, [-2.1, 5.95, -0.8]);
+      addM(grp, new THREE.BoxGeometry(0.96, 0.14, 0.96), mats.snow, [-2.1, 6.92, -0.8]);
+
+      // Warm Glowing Windows + Traditional Red Alpine Wooden Shutters (Front +Z facade)
+      [-2.05, 0.0, 2.05].forEach((wx) => {
+        // Upper floor glowing windows
+        addM(grp, new THREE.PlaneGeometry(0.96, 1.12), mats.chaletWindow, [wx, 2.95, 2.52], [0, 0, 0], false);
+        addM(grp, new THREE.BoxGeometry(0.36, 1.14, 0.06), mats.chaletShutter, [wx - 0.68, 2.95, 2.53]);
+        addM(grp, new THREE.BoxGeometry(0.36, 1.14, 0.06), mats.chaletShutter, [wx + 0.68, 2.95, 2.53]);
+        addM(grp, new THREE.BoxGeometry(1.12, 0.12, 0.24), mats.snow, [wx, 2.36, 2.58]);
+      });
+
+      // Ground-floor wooden entry door + flanking glowing tavern windows + "AUBERGE DU TURINI" sign
+      addM(grp, new THREE.BoxGeometry(1.15, 1.50, 0.10), mats.chaletTimber, [0, 0.75, 2.68]);
+      [-2.05, 2.05].forEach((wx) => {
+        addM(grp, new THREE.PlaneGeometry(1.10, 0.92), mats.chaletWindow, [wx, 0.98, 2.72], [0, 0, 0], false);
+      });
+      addM(grp, new THREE.BoxGeometry(3.55, 0.62, 0.08), [mats.chaletTimber, mats.chaletTimber, mats.chaletTimber, mats.chaletTimber, mats.refugeSign, mats.chaletTimber], [0, 1.98, 2.66]);
+
+      // Warm golden light spill pool cast onto snow outside the refuge!
+      const spill = new THREE.Mesh(new THREE.PlaneGeometry(8.8, 5.4), mats.warmPool);
+      spill.rotation.x = -Math.PI / 2;
+      spill.position.set(0, 0.03, 4.6);
+      spill.userData.isNightGlow = true;
+      grp.add(spill);
+
+      return grp;
+    }
+
+    // PROP 8: ACM Rallye Monte-Carlo Start / Summit Gantry (10.2m Span + Halogen Floods)
+    function buildMonteCarloGantry(mats) {
+      const grp = new THREE.Group();
+      grp.name = 'Prop_ACMMonteCarloGantry_10_2m';
+
+      const halfSpan = 5.05;
+      const archH = 5.15;
+
+      // Twin red/white Monaco side pylons + snow-dusted steel ballast feet
+      [-halfSpan, halfSpan].forEach((px) => {
+        addM(grp, new THREE.BoxGeometry(1.30, 0.34, 1.38), mats.darkSteel, [px, 0.17, 0]);
+        addM(grp, new THREE.BoxGeometry(1.32, 0.10, 1.40), mats.snow, [px, 0.38, 0]);
+        addM(grp, new THREE.BoxGeometry(0.88, archH, 0.88), mats.acmPillar, [px, archH * 0.5 + 0.18, 0]);
+      });
+
+      // Overhead steel truss + double-sided crimson/gold RALLYE MONTE-CARLO banner
+      addM(grp, new THREE.BoxGeometry(halfSpan * 2 + 0.88, 1.44, 0.78), [
+        mats.acmPillar, mats.acmPillar, mats.acmPillar, mats.acmPillar,
+        mats.acmBanner, mats.acmBanner
+      ], [0, archH + 0.25, 0]);
+      // Thick snow drift sitting cleanly on top of the overhead gantry banner!
+      addM(grp, new THREE.BoxGeometry(halfSpan * 2 + 0.84, 0.14, 0.76), mats.snowSmooth, [0, archH + 1.04, 0]);
+
+      // Twin overhead stage halogen floodlights illuminating the road start line
+      [-2.4, 2.4].forEach((lx) => {
+        addM(grp, new THREE.BoxGeometry(0.42, 0.22, 0.26), mats.darkSteel, [lx, archH - 0.55, 0.32], [0.45, 0, 0]);
+        addM(grp, new THREE.PlaneGeometry(0.36, 0.16), mats.flareCore, [lx, archH - 0.62, 0.42], [0.45, 0, 0], false);
+      });
+
+      return grp;
+    }
+
+    // 1:1 1999 Mitsubishi Lancer Evo VI (CP9A) Wireframe Scale Ghost (4.35m x 1.77m x 1.42m)
+    function buildEvoScaleGhost() {
+      const grp = new THREE.Group();
+      const wireMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 });
+      const addWireBox = (w, h, d, y, z) => {
+        const l = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w, h, d)), wireMat);
+        l.position.set(0, y, z);
+        grp.add(l);
+      };
+      addWireBox(1.77, 0.68, 4.35, 0.54, 0.0);    // Widebody CP9A saloon
+      addWireBox(1.38, 0.52, 2.10, 1.14, -0.24);  // Cabin greenhouse
+      addWireBox(1.26, 0.28, 0.26, 1.06, -1.94);  // Bi-plane Evo VI wing silhouette
+      [[-0.75, 1.22], [0.75, 1.22], [-0.75, -1.30], [0.75, -1.30]].forEach(([wx, wz]) => {
+        const w = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.CylinderGeometry(0.326, 0.326, 0.22, 12)), wireMat);
+        w.rotation.z = Math.PI / 2;
+        w.position.set(wx, 0.326, wz);
+        grp.add(w);
+      });
+      return grp;
+    }
+
+    // =========================================================================
+    // 3. STUDIO BOOTSTRAP: CATALOG GRID + ASSEMBLED COL DE TURINI DIORAMA
+    // =========================================================================
+    function initStudio() {
+      const container = document.getElementById('canvas-container');
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0a1324);
+      scene.fog = new THREE.FogExp2(0x0a1324, 0.0115);
+
+      const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.25, 260);
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.12;
+      container.appendChild(renderer.domElement);
+
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      scene.environmentIntensity = 0.55;
+
+      const controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.065;
+      controls.maxPolarAngle = Math.PI / 2 - 0.02;
+      controls.minDistance = 2.2;
+      controls.maxDistance = 76.0;
+
+      const hemiLight = new THREE.HemisphereLight(0x7ca2db, 0x162033, 0.92);
+      scene.add(hemiLight);
+
+      const keyLight = new THREE.DirectionalLight(0xb9d5ff, 1.55);
+      keyLight.position.set(18, 26, 20);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.set(2048, 2048);
+      const sd = 30;
+      keyLight.shadow.camera.left = -sd; keyLight.shadow.camera.right = sd;
+      keyLight.shadow.camera.top = sd; keyLight.shadow.camera.bottom = -sd;
+      keyLight.shadow.bias = -0.0004;
+      scene.add(keyLight);
+
+      const fillLight = new THREE.DirectionalLight(0xff7a70, 0.48);
+      fillLight.position.set(-18, 10, -14);
+      scene.add(fillLight);
+
+      // Studio Reference Floor (Dropped strictly to y = -0.06 so raised plinths NEVER Z-fight!)
+      const floorCanvas = document.createElement('canvas');
+      floorCanvas.width = 512; floorCanvas.height = 512;
+      const fCtx = floorCanvas.getContext('2d');
+      fCtx.fillStyle = '#182234'; fCtx.fillRect(0, 0, 512, 512);
+      fCtx.strokeStyle = 'rgba(255,255,255,0.06)'; fCtx.lineWidth = 2;
+      for (let i = 0; i <= 512; i += 64) {
+        fCtx.beginPath(); fCtx.moveTo(i, 0); fCtx.lineTo(i, 512); fCtx.stroke();
+        fCtx.beginPath(); fCtx.moveTo(0, i); fCtx.lineTo(512, i); fCtx.stroke();
+      }
+      const floorTex = new THREE.CanvasTexture(floorCanvas);
+      floorTex.colorSpace = THREE.SRGBColorSpace;
+      floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
+      floorTex.repeat.set(22, 22);
+      const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.90, metalness: 0.04 });
+      const studioFloor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), floorMat);
+      studioFloor.rotation.x = -Math.PI / 2;
+      studioFloor.position.y = -0.06;
+      studioFloor.receiveShadow = true;
+      scene.add(studioFloor);
+
+      const mats = createAlpinePropMaterials();
+
+      // -----------------------------------------------------------------------
+      // A. CATALOG GRID LAYOUT (All 8 Modular Alpine Kits on Raised Plinths)
+      // -----------------------------------------------------------------------
+      const catalogGroup = new THREE.Group();
+      scene.add(catalogGroup);
+
+      const plinthMat = new THREE.MeshStandardMaterial({ color: 0x263246, roughness: 0.76, metalness: 0.14 });
+      const catalogSpecs = [
+        { key: 'parapet',  label: '2. Stone Parapet Wall (6m)',  pos: [-12, 0,  7], size: [9.4, 2.2],  build: () => buildStoneParapetWall(mats),  camOff: [4.2, 2.2, 6.0],  lookY: 0.65 },
+        { key: 'snowbank', label: '3. Snowbank & Poles (6m)',    pos: [ -2, 0,  7], size: [7.2, 3.0],  build: () => buildSnowbanksAndPoles(mats), camOff: [3.6, 2.6, 5.6],  lookY: 1.05 },
+        { key: 'signs',    label: '4. French Alpine Signs (x4)', pos: [  7, 0,  7], size: [6.0, 1.8],  build: () => buildAlpineSignSet(mats),     camOff: [1.8, 2.4, 5.2],  lookY: 1.45 },
+        { key: 'flares',   label: '5. Night Flares & Crowd',     pos: [ 15, 0,  7], size: [5.4, 3.4],  build: () => buildNightFlareCluster(mats), camOff: [3.2, 2.4, 5.4],  lookY: 1.15 },
+        { key: 'cliff',    label: '6. Ice Cliff Gallery (6m)',   pos: [-11, 0, -5], size: [7.2, 4.4],  build: () => buildIceCliffGallery(mats),   camOff: [5.2, 3.8, 8.2],  lookY: 2.30 },
+        { key: 'chalet',   label: '7. Turini Summit Refuge',     pos: [  0, 0, -5], size: [9.2, 7.6],  build: () => buildTuriniRefugeChalet(mats),camOff: [7.4, 5.2, 10.6], lookY: 3.10 },
+        { key: 'pines',    label: '1. Snow Pines & Larch x3',    pos: [ 12, 0, -5], size: [9.6, 4.6],  build: () => buildSnowAlpinePines(mats),   camOff: [6.8, 5.2, 10.8], lookY: 3.50 },
+        { key: 'gantry',   label: '8. ACM Monte-Carlo Gantry',   pos: [  0, 0,-17], size: [13.0, 3.2], build: () => buildMonteCarloGantry(mats),  camOff: [4.0, 4.6, 13.8], lookY: 2.85 }
+      ];
+
+      const catalogEntries = {};
+      const listEl = document.getElementById('asset-list');
+
+      catalogSpecs.forEach((item) => {
+        const slot = new THREE.Group();
+        slot.position.set(item.pos[0], 0, item.pos[2]);
+
+        const pad = new THREE.Mesh(new THREE.BoxGeometry(item.size[0], 0.065, item.size[1]), plinthMat);
+        pad.position.y = -0.0325;
+        pad.receiveShadow = true;
+        slot.add(pad);
+
+        const propObj = item.build();
+        slot.add(propObj);
+        catalogGroup.add(slot);
+
+        const tris = countTris(propObj);
+        catalogEntries[item.key] = { ...item, tris, propObj };
+
+        const row = document.createElement('div');
+        row.className = 'flex justify-between items-center';
+        row.innerHTML = `<span class="truncate pr-2">${item.label}</span><span class="text-emerald-400 shrink-0">${tris} tris</span>`;
+        listEl.appendChild(row);
+      });
+
+      // 1:1 Mitsubishi Lancer Evo VI Scale Ghost parked beside the ACM Gantry & Refuge
+      const scaleGhostCatalog = buildEvoScaleGhost();
+      scaleGhostCatalog.position.set(0.0, 0, -12.2);
+      scaleGhostCatalog.rotation.y = 0.25;
+      catalogGroup.add(scaleGhostCatalog);
+
+      // -----------------------------------------------------------------------
+      // B. ASSEMBLED COL DE TURINI NIGHT DIORAMA (Zero Floor Overlap!)
+      // -----------------------------------------------------------------------
+      const dioramaGroup = new THREE.Group();
+      dioramaGroup.visible = false;
+      scene.add(dioramaGroup);
+
+      (function buildTuriniDiorama() {
+        // Expansive snow-blanketed alpine summit ground at y = 0.0
+        const snowGround = new THREE.Mesh(
+          new THREE.PlaneGeometry(220, 220),
+          new THREE.MeshStandardMaterial({ color: 0xd8e4f2, roughness: 0.84, metalness: 0.04 })
+        );
+        snowGround.rotation.x = -Math.PI / 2;
+        snowGround.position.y = 0.0;
+        snowGround.receiveShadow = true;
+        dioramaGroup.add(snowGround);
+
+        // Elevated 8.6m x 36m Mixed Wet-Tarmac / Packed-Snow Mountain Road Slab (top at y = 0.06, zero Z-fight!)
+        const roadSlab = new THREE.Mesh(
+          new THREE.BoxGeometry(8.6, 0.08, 36.0),
+          [mats.snow, mats.snow, mats.turiniRoad, mats.snow, mats.snow, mats.snow]
+        );
+        roadSlab.position.set(0, 0.02, 0);
+        roadSlab.receiveShadow = true;
+        dioramaGroup.add(roadSlab);
+
+        // ACM Rallye Monte-Carlo Summit Gantry spanning the stage at z = -8.5m
+        const gantry = buildMonteCarloGantry(mats);
+        gantry.position.set(0, 0.02, -8.5);
+        dioramaGroup.add(gantry);
+
+        // Old European Stone Parapet Wall lining the left cliff drop-off (-X = -4.75m)
+        [-12, -6, 0, 6, 12].forEach((pz) => {
+          const wall = buildStoneParapetWall(mats);
+          wall.rotation.y = Math.PI / 2;
+          wall.position.set(-4.75, 0.0, pz);
+          dioramaGroup.add(wall);
+        });
+
+        // Sculpted Roadside Snowbanks & Orange Marker Poles lining both verges
+        [-11, -3, 5, 12].forEach((sz) => {
+          const bankR = buildSnowbanksAndPoles(mats);
+          bankR.rotation.y = -Math.PI / 2;
+          bankR.position.set(5.1, 0.0, sz);
+          dioramaGroup.add(bankR);
+        });
+
+        // Alpine Ice Cliff Overhang & Icicle Rock Gallery towering over the right (+X) mountainside
+        [-10, -4, 2].forEach((cz) => {
+          const cliff = buildIceCliffGallery(mats);
+          cliff.rotation.y = -Math.PI / 2;
+          cliff.position.set(6.8, 0.0, cz);
+          dioramaGroup.add(cliff);
+        });
+
+        // Iconic Col de Turini Stone Refuge Chalet glowing warmly on the left summit terrace!
+        const chalet = buildTuriniRefugeChalet(mats);
+        chalet.position.set(-10.8, 0.0, -4.5);
+        chalet.rotation.y = Math.PI * 0.44;
+        dioramaGroup.add(chalet);
+
+        // Night of the Long Knives Crimson Flare & Spectator Clusters on both sides!
+        const flaresL = buildNightFlareCluster(mats);
+        flaresL.position.set(-6.6, 0.0, 4.5);
+        flaresL.rotation.y = Math.PI * 0.46;
+        dioramaGroup.add(flaresL);
+
+        const flaresR = buildNightFlareCluster(mats);
+        flaresR.position.set(6.2, 0.0, 10.5);
+        flaresR.rotation.y = -Math.PI * 0.58;
+        dioramaGroup.add(flaresR);
+
+        // French Alpine Signs framing the summit approach
+        const signGrp = buildAlpineSignSet(mats);
+        signGrp.position.set(-5.8, 0.0, 12.2);
+        signGrp.rotation.y = 0.25;
+        dioramaGroup.add(signGrp);
+
+        // Snow-Dusted Alpine Pine Forest flanking the summit pass
+        [
+          [-13.5, -13.5, 0.5, 1.12],
+          [-13.0,   9.5, 1.9, 1.00],
+          [ 12.0, -13.0, 1.1, 1.15],
+          [ 11.8,   9.5, 2.4, 0.96]
+        ].forEach(([tx, tz, ry, sc]) => {
+          const clump = buildSnowAlpinePines(mats);
+          clump.position.set(tx, 0.0, tz);
+          clump.rotation.y = ry;
+          clump.scale.setScalar(sc);
+          dioramaGroup.add(clump);
+        });
+
+        // 1:1 Lancer Evo VI Scale Ghost pitching into an icy Monte Carlo powerslide!
+        const ghostDiorama = buildEvoScaleGhost();
+        ghostDiorama.position.set(-0.25, 0.06, 1.5);
+        ghostDiorama.rotation.y = Math.PI + 0.36;
+        dioramaGroup.add(ghostDiorama);
+        dioramaGroup.userData.scaleGhost = ghostDiorama;
+      })();
+
+      // -----------------------------------------------------------------------
+      // C. SINGLE-DRAW-CALL DRIFTING ALPINE SNOWFALL PARTICLES
+      // -----------------------------------------------------------------------
+      const SNOW_COUNT = 520;
+      const snowPos = new Float32Array(SNOW_COUNT * 3);
+      const snowVel = new Float32Array(SNOW_COUNT);
+      for (let i = 0; i < SNOW_COUNT; i++) {
+        snowPos[i * 3 + 0] = (Math.random() - 0.5) * 58;
+        snowPos[i * 3 + 1] = Math.random() * 24;
+        snowPos[i * 3 + 2] = (Math.random() - 0.5) * 58;
+        snowVel[i] = 1.2 + Math.random() * 1.4;
+      }
+      const snowGeo = new THREE.BufferGeometry();
+      snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+      const snowMat = new THREE.PointsMaterial({
+        size: 0.28, map: mats.snowFlakeTex, color: 0xf1f8ff,
+        transparent: true, opacity: 0.80, depthWrite: false
+      });
+      const snowPoints = new THREE.Points(snowGeo, snowMat);
+      scene.add(snowPoints);
+
+      // -----------------------------------------------------------------------
+      // D. INTERACTIVE CONTROLS, ATMOSPHERE MOODS & CAMERA PRESETS
+      // -----------------------------------------------------------------------
+      let layoutMode = 'catalog';
+      let scaleGhostOn = true;
+      let snowOn = true;
+      let wireOn = false;
+      let activeLerp = null;
+
+      const DEFAULT_CAMS = {
+        catalog: { pos: new THREE.Vector3(1.5, 17.8, 27.0), target: new THREE.Vector3(0.5, 2.0, -2.5) },
+        diorama: { pos: new THREE.Vector3(-12.8, 6.8, 19.2), target: new THREE.Vector3(-0.5, 2.4, -3.5) }
+      };
+
+      camera.position.copy(DEFAULT_CAMS.catalog.pos);
+      controls.target.copy(DEFAULT_CAMS.catalog.target);
+      controls.update();
+      controls.addEventListener('start', () => { activeLerp = null; });
+
+      function applyMood(mood) {
+        const isNight = mood === 'night';
+        const bgHex = isNight ? 0x0a1324 : 0xcbdcf0;
+        scene.background.setHex(bgHex);
+        scene.fog.color.setHex(bgHex);
+        scene.fog.density = isNight ? 0.0115 : 0.0055;
+
+        hemiLight.color.setHex(isNight ? 0x7ca2db : 0xf4f9ff);
+        hemiLight.groundColor.setHex(isNight ? 0x162033 : 0x8ea2ba);
+        hemiLight.intensity = isNight ? 0.92 : 1.45;
+
+        keyLight.color.setHex(isNight ? 0xb9d5ff : 0xfffaf0);
+        keyLight.intensity = isNight ? 1.55 : 2.55;
+        fillLight.color.setHex(isNight ? 0xff7a70 : 0x9ec5f0);
+        fillLight.intensity = isNight ? 0.48 : 0.90;
+
+        scene.environmentIntensity = isNight ? 0.52 : 1.05;
+        renderer.toneMappingExposure = isNight ? 1.14 : 1.06;
+        floorMat.color.setHex(isNight ? 0xffffff : 0xcfdce8);
+
+        mats.flareHalo.opacity = isNight ? 0.92 : 0.45;
+        mats.flarePool.opacity = isNight ? 0.52 : 0.14;
+        mats.warmPool.opacity  = isNight ? 0.38 : 0.06;
+        mats.chaletWindow.emissiveIntensity = isNight ? 1.25 : 0.22;
+        mats.acmBanner.emissiveIntensity = isNight ? 0.38 : 0.08;
+      }
+
+      function focusProp(key) {
+        if (key === 'all') {
+          const def = DEFAULT_CAMS[layoutMode];
+          activeLerp = { pos: def.pos.clone(), target: def.target.clone() };
+          document.getElementById('stat-focus').textContent = layoutMode === 'catalog' ? 'All 8 Prop Kits' : 'Col de Turini Summit';
+          const totalTris = Object.values(catalogEntries).reduce((acc, e) => acc + e.tris, 0);
+          document.getElementById('stat-budget').textContent = `${totalTris.toLocaleString()} tris (8 kits)`;
+          return;
+        }
+        if (layoutMode !== 'catalog') setLayout('catalog');
+        const e = catalogEntries[key];
+        if (!e) return;
+        const target = new THREE.Vector3(e.pos[0], e.lookY, e.pos[2]);
+        const pos = new THREE.Vector3(e.pos[0] + e.camOff[0], e.camOff[1], e.pos[2] + e.camOff[2]);
+        activeLerp = { pos, target };
+        document.getElementById('stat-focus').textContent = e.label;
+        document.getElementById('stat-budget').textContent = `${e.tris.toLocaleString()} tris`;
+      }
+
+      function setLayout(mode) {
+        layoutMode = mode;
+        catalogGroup.visible = mode === 'catalog';
+        dioramaGroup.visible = mode === 'diorama';
+        studioFloor.visible = mode === 'catalog';
+        document.querySelectorAll('.layout-btn').forEach((b) => b.classList.toggle('active', b.dataset.layout === mode));
+        const def = DEFAULT_CAMS[mode];
+        activeLerp = { pos: def.pos.clone(), target: def.target.clone() };
+        document.getElementById('stat-focus').textContent = mode === 'catalog' ? 'All 8 Prop Kits' : 'Col de Turini Summit';
+      }
+
+      // Bind HUD Buttons
+      let collapsed = false;
+      document.getElementById('btn-collapse').addEventListener('click', () => {
+        collapsed = !collapsed;
+        document.getElementById('hud-body').style.display = collapsed ? 'none' : 'block';
+        document.getElementById('icon-chevron').style.transform = collapsed ? 'rotate(-90deg)' : 'rotate(0deg)';
+      });
+
+      document.querySelectorAll('.layout-btn').forEach((b) => b.addEventListener('click', () => {
+        setLayout(b.dataset.layout);
+        document.querySelectorAll('.focus-btn').forEach((x) => x.classList.toggle('active', x.dataset.focus === 'all'));
+      }));
+
+      document.querySelectorAll('.mood-btn').forEach((b) => b.addEventListener('click', () => {
+        document.querySelectorAll('.mood-btn').forEach((x) => x.classList.remove('active'));
+        b.classList.add('active');
+        applyMood(b.dataset.mood);
+      }));
+
+      document.querySelectorAll('.focus-btn').forEach((b) => b.addEventListener('click', () => {
+        document.querySelectorAll('.focus-btn').forEach((x) => x.classList.remove('active'));
+        b.classList.add('active');
+        focusProp(b.dataset.focus);
+      }));
+
+      document.getElementById('btn-scale').addEventListener('click', (e) => {
+        scaleGhostOn = !scaleGhostOn;
+        scaleGhostCatalog.visible = scaleGhostOn;
+        if (dioramaGroup.userData.scaleGhost) dioramaGroup.userData.scaleGhost.visible = scaleGhostOn;
+        e.currentTarget.classList.toggle('active', scaleGhostOn);
+        e.currentTarget.textContent = `Evo Ghost: ${scaleGhostOn ? 'ON' : 'OFF'}`;
+      });
+
+      document.getElementById('btn-snow').addEventListener('click', (e) => {
+        snowOn = !snowOn;
+        snowPoints.visible = snowOn;
+        e.currentTarget.classList.toggle('active', snowOn);
+        e.currentTarget.textContent = `Snow: ${snowOn ? 'ON' : 'OFF'}`;
+      });
+
+      document.getElementById('btn-wireframe').addEventListener('click', (e) => {
+        wireOn = !wireOn;
+        [catalogGroup, dioramaGroup].forEach((g) => {
+          g.traverse((o) => {
+            if (o.isMesh && o.material) {
+              if (Array.isArray(o.material)) o.material.forEach((m) => (m.wireframe = wireOn));
+              else o.material.wireframe = wireOn;
+            }
+          });
+        });
+        e.currentTarget.classList.toggle('active', wireOn);
+        e.currentTarget.textContent = `Wire: ${wireOn ? 'ON' : 'OFF'}`;
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      applyMood('night');
+      focusProp('all');
+
+      // Render Loop (Gentle snowfall + billboard flare flicker!)
+      const elTris = document.getElementById('stat-tris');
+      const elDraws = document.getElementById('stat-draws');
+      let lastTime = performance.now();
+      let frame = 0;
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+        const t = now * 0.008;
+
+        if (activeLerp) {
+          camera.position.lerp(activeLerp.pos, 0.09);
+          controls.target.lerp(activeLerp.target, 0.09);
+          if (camera.position.distanceTo(activeLerp.pos) < 0.03) activeLerp = null;
+        }
+        controls.update();
+
+        // Animate gentle alpine snowfall
+        if (snowOn) {
+          const pAttr = snowGeo.attributes.position;
+          for (let i = 0; i < SNOW_COUNT; i++) {
+            let y = pAttr.getY(i) - snowVel[i] * dt;
+            let x = pAttr.getX(i) + Math.sin(t * 0.25 + i) * 0.35 * dt;
+            if (y < 0.05) { y = 24.0; x = (Math.random() - 0.5) * 58; }
+            pAttr.setXY(i, x, y);
+          }
+          pAttr.needsUpdate = true;
+        }
+
+        // Keep crimson flare halos facing the camera with lively magnesium flicker
+        scene.traverse((o) => {
+          if (o.userData && o.userData.isFlareBillboard) {
+            o.lookAt(camera.position);
+            const flk = 0.90 + Math.sin(t * 2.6 + (o.userData.phase || 0)) * 0.12 + Math.sin(t * 6.3) * 0.05;
+            o.scale.setScalar(flk);
+          }
+        });
+
+        renderer.render(scene, camera);
+
+        if (frame === 2 || frame % 30 === 0) {
+          elTris.textContent = renderer.info.render.triangles.toLocaleString();
+          elDraws.textContent = renderer.info.render.calls;
+        }
+        frame++;
+      }
+
+      animate(performance.now());
+    }
+
+    window.onload = () => {
+      try {
+        initStudio();
+      } catch (err) {
+        document.body.innerHTML = `<div style="padding:24px;font-family:monospace;color:#fecaca">Prop Pack C Studio Error: ${err.message}</div>`;
+      }
+    };
+  </script>
+</body>
+</html>
