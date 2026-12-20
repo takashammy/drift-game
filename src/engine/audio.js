@@ -5,6 +5,10 @@ const PROFILES = {
   rx7FD3S: { wave: 'sawtooth', wave2: 'sawtooth', base: 64, detune: 18, filter: 1900, turbo: 0.16, bov: false, rotary: true },
   caymanGT4: { wave: 'sawtooth', wave2: 'triangle', base: 52, detune: 3, filter: 1500, turbo: 0, bov: false, rotary: false },
   skylineR32: { wave: 'sawtooth', wave2: 'triangle', base: 46, detune: 5, filter: 980, turbo: 0.34, bov: true, rotary: false, six: true },
+  grYarisRally1: { wave: 'square', wave2: 'sawtooth', base: 78, detune: 9, filter: 1700, turbo: 0.36, bov: true, rotary: false, three: true, hybrid: true },
+  lanciaStratos: { wave: 'sawtooth', wave2: 'triangle', base: 86, detune: 14, filter: 2400, turbo: 0, bov: false, rotary: false, v6: true },
+  amgGtTrack: { wave: 'sawtooth', wave2: 'square', base: 38, detune: 7, filter: 860, turbo: 0.22, bov: false, rotary: false, v8: true },
+  audiQuattroS1: { wave: 'sawtooth', wave2: 'square', base: 54, detune: 16, filter: 1320, turbo: 0.4, bov: true, rotary: false, five: true },
 };
 
 export function createAudioEngine() {
@@ -125,13 +129,13 @@ export function createAudioEngine() {
       const rpm = Math.max(900, telemetry.rpm || 900);
       const hz = voice.profile.base + rpm * (voice.profile.rotary ? 0.045 : 0.028);
       voice.oscA.frequency.setTargetAtTime(hz, ctx.currentTime, 0.03);
-      const harmonic = voice.profile.rotary ? 2.01 : voice.profile.six ? 3 : 1.5;
+      const harmonic = voice.profile.rotary ? 2.01 : voice.profile.six ? 3 : voice.profile.five ? 2.5 : voice.profile.three ? 1.5 : voice.profile.v6 ? 2.5 : voice.profile.v8 ? 2 : 1.5;
       voice.oscB.frequency.setTargetAtTime(hz * harmonic, ctx.currentTime, 0.03);
       const load = 0.03 + (player.input?.throttle || 0) * 0.07;
       voice.gain.gain.setTargetAtTime(splitScreen ? load * 0.7 : load, ctx.currentTime, 0.04);
       voice.filter.frequency.setTargetAtTime(voice.profile.filter + rpm * 0.08, ctx.currentTime, 0.05);
       if (voice.turbo) {
-        voice.turbo.frequency.setTargetAtTime(400 + rpm * 0.35, ctx.currentTime, 0.05);
+        voice.turbo.frequency.setTargetAtTime((voice.profile.hybrid ? 1400 : 400) + rpm * (voice.profile.hybrid ? 0.55 : 0.35), ctx.currentTime, 0.05);
         voice.turbo.gainNode.gain.setTargetAtTime((player.input?.throttle || 0) * voice.profile.turbo * 0.04, ctx.currentTime, 0.06);
       }
       const slip = Math.abs(telemetry.slipAngleDeg || 0);
@@ -217,6 +221,11 @@ export function createAudioEngine() {
     gearShift: () => blip(90, 0.06, 'triangle', 0.07),
     guardrail: () => noiseBurst(0.16, 0.16, 500),
     blowOff: () => noiseBurst(0.12, 0.1, 2400),
+    antilag: () => {
+      noiseBurst(0.04, 0.12, 1800);
+      noiseBurst(0.05, 0.08, 900);
+    },
+    shiftCut: () => blip(70, 0.05, 'square', 0.09),
     wastegate: () => {
       noiseBurst(0.05, 0.07, 2800);
       noiseBurst(0.04, 0.05, 3400);

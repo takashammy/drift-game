@@ -217,8 +217,8 @@
         wheelbase: 2.560,
         zFront: 1.260,             // Compact Rally1 supermini front overhang & pug nose
         zRear: -1.300,
-        frontTrackHalf: 0.798,     // Outer tire edge 0.919m < 0.9375m box fender (zero poke!)
-        rearTrackHalf: 0.798,
+        frontTrackHalf: 0.786,     // Outer tire edge 0.907m < 0.9375m box fender (zero poke!)
+        rearTrackHalf: 0.786,
         archRadius: 0.366,
         archCenterY: 0.338
       },
@@ -781,8 +781,8 @@
       wheelAssembly.add(tire);
 
       // Subtle orange/white motorsport tire sidewall graphics ring
-      const swRing = new THREE.Mesh(new THREE.RingGeometry(cfg.rimR + 0.012, cfg.outerR - 0.016, 32), mats.tireSidewall);
-      swRing.position.z = hw - 0.004;
+      const swRing = new THREE.Mesh(new THREE.RingGeometry(cfg.rimR + 0.016, cfg.outerR - 0.024, 32), mats.tireSidewall);
+      swRing.position.z = hw + 0.001;
       wheelAssembly.add(swRing);
 
       // 2. Open-Center OZ Rim Barrel
@@ -889,7 +889,7 @@
         trimDouble:new THREE.MeshStandardMaterial({ color: CAR_SPECS.colors.darkTrim, roughness: 0.66, metalness: 0.18, side: THREE.DoubleSide }),
         well:      new THREE.MeshStandardMaterial({ color: 0x0d1015, roughness: 0.94, metalness: 0.04, side: THREE.DoubleSide }),
         rubber:    new THREE.MeshStandardMaterial({ color: CAR_SPECS.colors.rubber, roughness: 0.86 }),
-        tireSidewall: new THREE.MeshStandardMaterial({ map: tex.tireSidewallTex, roughness: 0.84 }),
+        tireSidewall: new THREE.MeshStandardMaterial({ map: tex.tireSidewallTex, roughness: 0.84, polygonOffset: true, polygonOffsetFactor: -2 }),
         gunmetalRim: new THREE.MeshStandardMaterial({ color: CAR_SPECS.colors.gunmetalRim, metalness: 0.68, roughness: 0.28 }),
         whiteRim:  new THREE.MeshStandardMaterial({ color: CAR_SPECS.colors.whiteRim, metalness: 0.18, roughness: 0.24 }),
         gravelRim: new THREE.MeshStandardMaterial({ color: CAR_SPECS.colors.gravelRim, metalness: 0.56, roughness: 0.34 }),
@@ -1018,22 +1018,22 @@
         return sillY;
       }
 
-      // Stepped Hourglass Rally1 Box-Fenders (Full 1.875m lower hips stepping sharply inward at y = 0.62..0.68m!)
+      // Stepped Hourglass Rally1 Box-Fenders (Full 1.875m lower hips stepping cleanly above the 0.704m arch crown!)
       function getSideX(z, y) {
-        // 1. Lower Box-Fender Half-Width (y <= 0.63m):
-        const fFlare = THREE.MathUtils.smoothstep(z, 0.78, 0.92) * (1 - THREE.MathUtils.smoothstep(z, 1.56, 1.81));
+        // 1. Lower Box-Fender Half-Width (y <= 0.71m):
+        const fFlare = THREE.MathUtils.smoothstep(z, 0.78, 0.92) * (1 - THREE.MathUtils.smoothstep(z, 1.64, 1.81));
         const rFlare = 1 - THREE.MathUtils.smoothstep(z, -0.82, -0.56);
         let lowerHW = 0.810 + 0.1275 * Math.max(fFlare, rFlare);
-        if (z > 1.58) lowerHW = THREE.MathUtils.lerp(lowerHW, 0.795, THREE.MathUtils.clamp((z - 1.58) / (zFrontCorner - 1.58), 0, 1));
+        if (z > 1.66) lowerHW = THREE.MathUtils.lerp(lowerHW, 0.795, THREE.MathUtils.clamp((z - 1.66) / (zFrontCorner - 1.66), 0, 1));
         if (z < -1.78) lowerHW -= 0.014 * Math.pow(THREE.MathUtils.clamp((-1.78 - z) / (Math.abs(zRearCorner) - 1.78), 0, 1), 1.6);
 
-        // 2. Upper Hatchback / Beltline Half-Width (y >= 0.68m):
+        // 2. Upper Hatchback / Beltline Half-Width (y >= 0.79m):
         let upperHW = 0.775;
         if (z > 1.24) upperHW = THREE.MathUtils.lerp(upperHW, 0.710, Math.pow(THREE.MathUtils.clamp((z - 1.24) / (zFrontCorner - 1.24), 0, 1), 1.30));
         if (z < -0.58) upperHW = THREE.MathUtils.lerp(upperHW, 0.660, Math.pow(THREE.MathUtils.clamp((-0.58 - z) / (Math.abs(zRearCorner) - 0.58), 0, 1), 1.25));
 
         const yTop = getBeltY(z);
-        const stepT = THREE.MathUtils.smoothstep(y, 0.60, 0.70);
+        const stepT = THREE.MathUtils.smoothstep(y, 0.71, 0.79);
         const baseX = THREE.MathUtils.lerp(lowerHW, upperHW, stepT);
         const hFrac = THREE.MathUtils.clamp((y - sillY) / Math.max(0.06, yTop - sillY), 0, 1);
         const bottomTuck = hFrac < 0.10 ? THREE.MathUtils.lerp(0.958, 1.0, hFrac / 0.10) : 1.0;
@@ -1569,7 +1569,7 @@
           const tPos = [], tIdx = [];
           for (let i = 0; i < archZs.length; i++) {
             const z = archZs[i], y = getBottomY(z);
-            tPos.push(xIn, y, z, side * getSideX(z, y), y, z);
+            tPos.push(xIn, y, z, side * (getSideX(z, y) - 0.003), y - 0.002, z);
           }
           for (let i = 0; i < archZs.length - 1; i++) {
             const a = i * 2, b = a + 1, c = a + 3, d = a + 2;
@@ -2115,6 +2115,7 @@
       keyLight.shadow.camera.left = -d; keyLight.shadow.camera.right = d;
       keyLight.shadow.camera.top = d; keyLight.shadow.camera.bottom = -d;
       keyLight.shadow.bias = -0.0004;
+      keyLight.shadow.normalBias = 0.02;
       scene.add(keyLight);
 
       const fillLight = new THREE.DirectionalLight(0xe4f0ff, 1.25);

@@ -7,9 +7,13 @@ import * as ae86Trueno from './models/ae86Trueno.js';
 import * as rx7FD3S from './models/rx7FD3S.js';
 import * as caymanGT4 from './models/caymanGT4.js';
 import * as skylineR32 from './models/skylineR32.js';
+import * as grYarisRally1 from './models/grYarisRally1.js';
+import * as lanciaStratos from './models/lanciaStratos.js';
+import * as amgGtTrack from './models/amgGtTrack.js';
+import * as audiQuattroS1 from './models/audiQuattroS1.js';
 
-const CARS = { impreza555, evoVI, ae86Trueno, rx7FD3S, caymanGT4, skylineR32 };
-const TOGGLE_GROUP = /^(wingGrpA|wingWRC97|wingBiplane|wingLow|lightPodGroup|wingOemLip|wingTrdDucktail|wingSpec99|wingOem|wingGT|wingGT4|wingGT4RS|beckenbauerGroup|PopUpHeadlight_Left|PopUpHeadlight_Right|CibieFogLights|carbonHoodMesh|redSunsGroup|platesGroup|wingOemArch|nismoBootLip|nismoHoodLip|calsonicGroup|groupACage|Wing_GrpA1995|Wing_WRC1997|Wing_CleanLip|LightPod_Prodrive|Wing_Biplane|Wing_GrpASingle|Wing_StealthLip|LightPod_Ralliart|TommiRearOverlay|Wing_OemBlackLip|Wing_TrdDucktail)$/;
+const CARS = { impreza555, evoVI, ae86Trueno, rx7FD3S, caymanGT4, skylineR32, grYarisRally1, audiQuattroS1, lanciaStratos, amgGtTrack };
+const TOGGLE_GROUP = /^(wingGrpA|wingWRC97|wingBiplane|wingLow|lightPodGroup|wingOemLip|wingTrdDucktail|wingSpec99|wingOem|wingGT|wingGT4|wingGT4RS|beckenbauerGroup|PopUpHeadlight_Left|PopUpHeadlight_Right|CibieFogLights|carbonHoodMesh|redSunsGroup|platesGroup|wingOemArch|nismoBootLip|nismoHoodLip|calsonicGroup|groupACage|Wing_GrpA1995|Wing_WRC1997|Wing_CleanLip|LightPod_Prodrive|Wing_Biplane|Wing_GrpASingle|Wing_StealthLip|LightPod_Ralliart|TommiRearOverlay|Wing_OemBlackLip|Wing_TrdDucktail|SideAero_3DPods|SideAero_FlushHex|Wing_Rally1_PanasonicLoop|LightPod_Rally1|CoolingFan_0|CoolingFan_1|Wing_RoofStratos|LightPod_Stratos|FrontCanards_Aero|Wing_TrackSeries|Wing_GT3Swan|Wing_S1E2|Wing_S1E1|Wing_RoadLip|LightPod_GroupB)$/;
 
 export function loadCar(carId) {
   const mod = CARS[carId];
@@ -28,6 +32,9 @@ export function loadCar(carId) {
   forwardOptional(rig, 'setBodyColor');
   forwardOptional(rig, 'setSpoiler');
   forwardOptional(rig, 'setCaliperMode');
+  forwardOptional(rig, 'setSideAero');
+  forwardOptional(rig, 'updateCoolingFans');
+  forwardOptional(rig, 'setPlates');
   const originalSetTireSetup = rig.setTireSetup;
   rig.setTireSetup = (type) => {
     rig.wheelRig?.sideGroups?.forEach((mount) => {

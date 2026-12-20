@@ -14,6 +14,10 @@ const DEFAULT_SPOILER = {
   rx7FD3S: 'spec99',
   caymanGT4: 'gt4',
   skylineR32: 'nismo',
+  grYarisRally1: 'loop',
+  lanciaStratos: 'roof',
+  amgGtTrack: 'track',
+  audiQuattroS1: 'e2',
 };
 
 function clampTier(value) {
@@ -26,7 +30,7 @@ export function defaultProfile(carId) {
   return {
     carId,
     paintHex: undefined,
-    livery: carId === 'skylineR32' ? 'clean' : 'rally',
+    livery: carId === 'skylineR32' ? 'clean' : carId === 'grYarisRally1' ? 'dmgmori' : carId === 'amgGtTrack' ? 'track55' : 'rally',
     tireSetup: 'gravel',
     spoiler: DEFAULT_SPOILER[carId],
     caliperMode: 0,
@@ -45,7 +49,7 @@ function normalizeProfile(carId, raw) {
   return {
     carId,
     paintHex: typeof src.paintHex === 'string' ? src.paintHex : undefined,
-    livery: src.livery === 'clean' || src.livery === 'rally' || src.livery === 'tme' ? src.livery : base.livery,
+    livery: typeof src.livery === 'string' && src.livery ? src.livery : base.livery,
     tireSetup: ['tarmac', 'gravel', 'snow'].includes(src.tireSetup) ? src.tireSetup : base.tireSetup,
     spoiler: typeof src.spoiler === 'string' ? (src.spoiler === 'grpA' ? 'grpa' : src.spoiler) : base.spoiler,
     caliperMode: Number.isFinite(Number(src.caliperMode)) ? Number(src.caliperMode) : 0,
@@ -136,7 +140,7 @@ export function computeEffectivePhysics(baseSpec, profile) {
   spec.yawInertia = baseSpec.yawInertia * (spec.massKg / baseSpec.massKg);
   spec.brakeForceN = baseSpec.brakeForceN * BRAKE_GAIN[brakesTier];
   spec.handbrakeForceN = baseSpec.handbrakeForceN * BRAKE_GAIN[brakesTier];
-  spec.gripScale = TIRE_GRIP[tiresTier];
+  spec.gripScale = TIRE_GRIP[tiresTier] * (baseSpec.aeroGrip || 1);
   spec.revResponse = 1 + engineTier * 0.06;
   if (spec.shiftUpRpm) spec.shiftUpRpm = baseSpec.shiftUpRpm + engineTier * 120;
   if (spec.redlineRpm) spec.redlineRpm = baseSpec.redlineRpm + engineTier * 80;

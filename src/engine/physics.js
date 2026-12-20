@@ -183,7 +183,7 @@ function computeDriveForce(vehicle, input, fwdSpeed) {
   const wheelOmega = (fwdSpeed / spec.wheelRadius) * gearRatio * vehicle.tuning.finalDrive;
   const redline = spec.redlineRpm || REDLINE;
   vehicle.rpm = THREE.MathUtils.clamp(Math.abs(wheelOmega) * 9.55 + IDLE_RPM, IDLE_RPM, redline);
-  const na = spec.drivetrain === 'FR' || spec.drivetrain === 'MR';
+  const na = spec.drivetrain === 'FR' || spec.drivetrain === 'MR' || spec.drivetrain === 'FMR';
   const peakRpm = spec.drivetrain === 'MR' ? 6800 : na ? 6200 : 4200;
   const torqueCurve = 1 - Math.abs(vehicle.rpm - peakRpm) / ((na ? 11000 : 9000) * (spec.revResponse || 1));
   const torque = spec.torqueNm * Math.max(0.35, torqueCurve) * input.throttle;

@@ -87,6 +87,28 @@ let recordBannerTimer = 0;
 const effects = createEffects();
 scene.add(effects.group);
 
+const SPOILER_OPTIONS = {
+  impreza555: [['grpa', 'Group A'], ['wrc97', 'WRC 97'], ['lip', 'Clean Lip']],
+  evoVI: [['biplane', 'Biplane'], ['low', 'Low Wing'], ['lip', 'Stealth Lip']],
+  ae86Trueno: [['clean', 'Clean'], ['oem', 'OEM Lip'], ['trd', 'TRD Ducktail']],
+  rx7FD3S: [['clean', 'Clean'], ['spec99', 'Spec 99'], ['oem', 'OEM'], ['gt', 'GT Wing']],
+  caymanGT4: [['gt4', 'OEM GT4'], ['gt4rs', 'GT4 RS'], ['touring', 'Touring Lip']],
+  skylineR32: [['nismo', 'Nismo Double'], ['oem', 'OEM Arch'], ['lip', 'Stealth Lip']],
+  grYarisRally1: [['loop', 'Loop Wing'], ['none', 'Wing Off']],
+  lanciaStratos: [['roof', 'Roof Wing'], ['none', 'Wing Off']],
+  amgGtTrack: [['track', 'Track Bi-Plane'], ['gt3', 'GT3 Swan-Neck'], ['clean', 'Clean']],
+  audiQuattroS1: [['e2', 'S1 E2'], ['e1', 'S1 E1'], ['lip', 'Road Lip']],
+};
+const PAINT_SWATCHES = ['#4b515a', '#c8c9c4', '#f1f5f9', '#f5c800', '#c8102e', '#1d4ed8', '#111827'];
+const SKYLINE_WHEELS = { tarmac: 'OEM 16" Gun', gravel: 'TE37 17" Brz', snow: 'Gr.A 18" Wht' };
+const CAR_WHEELS = {
+  skylineR32: SKYLINE_WHEELS,
+  lanciaStratos: { tarmac: 'Gold Campagnolo', gravel: 'Alitalia Yel-Red', snow: 'Stud Snow' },
+  amgGtTrack: { tarmac: 'Black 18"', gravel: 'Gold 18"', snow: 'Titanium 18"' },
+  audiQuattroS1: { tarmac: '16" Turbofan', gravel: '15" 5-Spk Grv', snow: '16" Stud Snow' },
+  grYarisRally1: { tarmac: '18" Gunmetal', gravel: '15" 10-Hole', snow: '18" Wht Monte' },
+};
+
 const carIds = listCarIds();
 let splitScreen = false;
 let night = false;
@@ -152,6 +174,7 @@ function createPlayer(slot, carId) {
     carbonHood: !!profile.carbonHood,
     paintHex: profile.paintHex || null,
     spoiler: profile.spoiler,
+    sideAero: 'pod',
     caliperMode: profile.caliperMode || 0,
     prevGear: 1,
     prevGutter: false,
@@ -178,6 +201,10 @@ function carLabel(id) {
     rx7FD3S: 'RX-7 FD3S',
     caymanGT4: '718 Cayman GT4',
     skylineR32: 'Skyline GT-R R32',
+    grYarisRally1: 'GR Yaris Rally1',
+    lanciaStratos: 'Lancia Stratos HF',
+    amgGtTrack: 'AMG GT Track Series',
+    audiQuattroS1: 'Audi Quattro S1 E2',
   }[id] || id;
 }
 
@@ -186,7 +213,7 @@ function tuningForCar(carId, presetName) {
   const spec = CAR_PHYSICS_OVERRIDES[carId];
   if (!spec) return tuning;
   if (spec.centerDiffRearBias != null) tuning.centerDiffRearBias = spec.centerDiffRearBias;
-  if (spec.maxSteerDeg != null && ((spec.centerDiffRearBias ?? 0) >= 0.95 || carId === 'skylineR32')) tuning.maxSteerDeg = spec.maxSteerDeg;
+  if (spec.maxSteerDeg != null && ((spec.centerDiffRearBias ?? 0) >= 0.95 || ['skylineR32', 'grYarisRally1', 'audiQuattroS1', 'lanciaStratos', 'amgGtTrack'].includes(carId))) tuning.maxSteerDeg = spec.maxSteerDeg;
   if ((spec.centerDiffRearBias ?? 0) >= 0.95) tuning.driftAssist = Math.max(tuning.driftAssist, 0.46);
   return tuning;
 }
@@ -215,6 +242,7 @@ function refreshPopupControls() {
     refreshPaintControls(player);
     refreshCaymanControls();
     refreshSkylineControls();
+    refreshExtraControls();
     refreshTireControls();
     const carbon = document.getElementById(player.slot === 1 ? 'p1-carbon' : 'p2-carbon');
     if (carbon) {
@@ -297,6 +325,7 @@ function loop() {
       garageRig.setRideHeight(players[garageSlot - 1].tuning.rideHeightOffset);
       garageRig.updateDrawInstances();
       garageRig.updatePopUps?.(dt);
+      garageRig.updateCoolingFans?.(dt);
     }
     renderSplitScreen(garage.scene, createDefaultViews(garage.camera));
     updateHud(rawDt);
@@ -361,6 +390,7 @@ function syncCar(player, dt) {
   carRig.spinWheels(telemetry.forwardSpeedMs * dt);
   carRig.updateDrawInstances();
   carRig.updatePopUps?.(dt);
+  carRig.updateCoolingFans?.(dt);
 }
 
 function handleHotkeys() {
@@ -457,7 +487,13 @@ function swapCar(player, carId) {
   refreshPopupControls();
 }
 
+function syncYarisSideAero(player) {
+  if (player.carId !== 'grYarisRally1' || player.livery === 'clean') return;
+  player.sideAero = player.livery === 'dmgmori' || player.livery === 'rally' ? 'pod' : 'hex';
+}
+
 function applyPlayerVisuals(player) {
+  syncYarisSideAero(player);
   player.carRig.setLivery(player.livery);
   player.carRig.setTireSetup(player.tires);
   player.carRig.setLightPod(player.lightPod);
@@ -470,6 +506,7 @@ function applyPlayerVisuals(player) {
   if (player.carRig.setCarbonHood) player.carRig.setCarbonHood(!!player.carbonHood);
   if (player.paintHex && player.carRig.setBodyColor) player.carRig.setBodyColor(player.paintHex);
   if (player.carRig.setSpoiler && player.spoiler) player.carRig.setSpoiler(player.spoiler);
+  if (player.carRig.setSideAero) player.carRig.setSideAero(player.sideAero || 'pod');
   if (player.carRig.setCaliperMode) player.carRig.setCaliperMode(player.caliperMode || 0);
   persistPlayer(player);
   player.carRig.setRideHeight(player.tuning.rideHeightOffset);
@@ -788,7 +825,9 @@ function updatePlayerJuice(player, dt) {
     audio.backfire();
   }
   if (lifted && player.carId === 'evoVI') audio.blowOff();
-  if (lifted && player.carId === 'skylineR32') audio.wastegate();
+  if (lifted && (player.carId === 'skylineR32' || player.carId === 'audiQuattroS1')) audio.wastegate();
+  if (lifted && player.carId === 'grYarisRally1') audio.antilag();
+  if (player.carId === 'amgGtTrack' && telemetry.gear !== 'R' && player.prevGear !== 'R' && telemetry.gear > player.prevGear) audio.shiftCut();
   if (telemetry.gutterHooked && !player.prevGutter) audio.gutterClunk();
   if (telemetry.gear !== player.prevGear) audio.gearShift();
   if (telemetry.wallHitImpulse > 1.2 && player.prevWall <= 1.2) audio.guardrail();
@@ -850,17 +889,6 @@ function renderPairStatus(state) {
   slots.innerHTML = `${label(1, 'P1 Wheel')}<br>${label(2, 'P2 Wheel')}`;
 }
 
-const SPOILER_OPTIONS = {
-  impreza555: [['grpa', 'Group A'], ['wrc97', 'WRC 97'], ['lip', 'Clean Lip']],
-  evoVI: [['biplane', 'Biplane'], ['low', 'Low Wing'], ['lip', 'Stealth Lip']],
-  ae86Trueno: [['clean', 'Clean'], ['oem', 'OEM Lip'], ['trd', 'TRD Ducktail']],
-  rx7FD3S: [['clean', 'Clean'], ['spec99', 'Spec 99'], ['oem', 'OEM'], ['gt', 'GT Wing']],
-  caymanGT4: [['gt4', 'OEM GT4'], ['gt4rs', 'GT4 RS'], ['touring', 'Touring Lip']],
-  skylineR32: [['nismo', 'Nismo Double'], ['oem', 'OEM Arch'], ['lip', 'Stealth Lip']],
-};
-const PAINT_SWATCHES = ['#4b515a', '#c8c9c4', '#f1f5f9', '#f5c800', '#c8102e', '#1d4ed8', '#111827'];
-const SKYLINE_WHEELS = { tarmac: 'OEM 16" Gun', gravel: 'TE37 17" Brz', snow: 'Gr.A 18" Wht' };
-
 function persistPlayer(player) {
   saveProfile(player.carId, {
     paintHex: player.paintHex || undefined,
@@ -877,6 +905,7 @@ function persistPlayer(player) {
 }
 
 function applyRigVisuals(rig, player) {
+  syncYarisSideAero(player);
   rig.setLivery(player.livery);
   rig.setTireSetup(player.tires);
   rig.setLightPod(player.lightPod);
@@ -885,6 +914,7 @@ function applyRigVisuals(rig, player) {
   if (rig.setCarbonHood) rig.setCarbonHood(!!player.carbonHood);
   if (player.paintHex && rig.setBodyColor) rig.setBodyColor(player.paintHex);
   if (rig.setSpoiler && player.spoiler) rig.setSpoiler(player.spoiler);
+  if (rig.setSideAero) rig.setSideAero(player.sideAero || 'pod');
   if (rig.setCaliperMode) rig.setCaliperMode(player.caliperMode || 0);
   rig.setRideHeight(player.tuning.rideHeightOffset);
 }
@@ -1046,7 +1076,7 @@ function refreshGaragePanel() {
     refreshGaragePanel();
   });
   for (const tire of ['tarmac', 'gravel', 'snow']) {
-    addVisual(player.carId === 'skylineR32' ? SKYLINE_WHEELS[tire] : tire, player.tires === tire, () => {
+    addVisual(CAR_WHEELS[player.carId]?.[tire] || tire, player.tires === tire, () => {
       player.tires = tire;
       persistPlayer(player);
       applyRigVisuals(garageRig, player);
@@ -1074,6 +1104,21 @@ function refreshGaragePanel() {
     addVisual(player.carbonHood ? 'Carbon Hood On' : 'Carbon Hood', player.carbonHood, () => {
       player.carbonHood = !player.carbonHood;
       persistPlayer(player);
+      applyRigVisuals(garageRig, player);
+      refreshGaragePanel();
+    });
+  }
+  if (garageRig.setSideAero) {
+    addVisual(player.sideAero === 'hex' ? 'Hex Vent' : '3D Pod', true, () => {
+      player.sideAero = player.sideAero === 'hex' ? 'pod' : 'hex';
+      applyRigVisuals(garageRig, player);
+      refreshGaragePanel();
+    });
+  }
+  if (garageRig.setLightPod && player.carId !== 'ae86Trueno' && player.carId !== 'skylineR32') {
+    const podLabel = player.carId === 'amgGtTrack' ? 'Front Canards' : player.carId === 'lanciaStratos' ? 'Carello Pod' : player.carId === 'grYarisRally1' ? 'LED Pod' : player.carId === 'audiQuattroS1' ? 'Hella Pod' : 'Light Pod';
+    addVisual(player.lightPod ? `${podLabel} ON` : `${podLabel} OFF`, player.lightPod, () => {
+      player.lightPod = !player.lightPod;
       applyRigVisuals(garageRig, player);
       refreshGaragePanel();
     });
@@ -1288,6 +1333,29 @@ function bindUi() {
       refreshSkylineControls();
     });
   });
+  document.querySelectorAll('[data-extra]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const player = players[Number(button.dataset.slot) - 1];
+      const kind = button.dataset.extra;
+      if (kind === 'wing' && player.carRig.setSpoiler) {
+        const options = (SPOILER_OPTIONS[player.carId] || []).map(([style]) => style);
+        if (!options.length) return;
+        const index = Math.max(0, options.indexOf(player.spoiler));
+        player.spoiler = options[(index + 1) % options.length];
+        player.carRig.setSpoiler(player.spoiler);
+      } else if (kind === 'aero' && player.carRig.setSideAero) {
+        player.sideAero = player.sideAero === 'hex' ? 'pod' : 'hex';
+        player.carRig.setSideAero(player.sideAero);
+      } else if (kind === 'pod' && player.carRig.setLightPod) {
+        player.lightPod = !player.lightPod;
+        player.carRig.setLightPod(player.lightPod);
+      } else {
+        return;
+      }
+      persistPlayer(player);
+      refreshExtraControls();
+    });
+  });
   document.querySelectorAll('[data-hood-lip]').forEach((button) => {
     button.addEventListener('click', () => {
       const player = players[Number(button.dataset.slot) - 1];
@@ -1365,7 +1433,7 @@ function refreshTireControls() {
   for (const player of players) {
     document.querySelectorAll(`[data-slot="${player.slot}"][data-tire]`).forEach((button) => {
       button.classList.toggle('active', button.dataset.tire === player.tires);
-      if (player.carId === 'skylineR32') button.textContent = SKYLINE_WHEELS[button.dataset.tire];
+      if (CAR_WHEELS[player.carId]) button.textContent = CAR_WHEELS[player.carId][button.dataset.tire];
       else button.textContent = button.dataset.tire[0].toUpperCase() + button.dataset.tire.slice(1);
     });
   }
@@ -1433,20 +1501,67 @@ function nextLivery(player) {
     if (player.livery === 'tme') return 'clean';
     return 'rally';
   }
+  if (player.carId === 'grYarisRally1') {
+    const order = ['dmgmori', 'redwhite', 'black', 'silver', 'clean'];
+    return order[(order.indexOf(player.livery) + 1) % order.length];
+  }
+  if (player.carId === 'amgGtTrack') {
+    const order = ['track55', 'petronas', 'magma', 'clean'];
+    return order[(order.indexOf(player.livery) + 1) % order.length];
+  }
   return player.livery === 'rally' ? 'clean' : 'rally';
 }
 
 function toggleLivery(player, buttonId) {
   player.livery = nextLivery(player);
   player.carRig.setLivery(player.livery);
+  syncYarisSideAero(player);
+  if (player.carRig.setSideAero) player.carRig.setSideAero(player.sideAero || 'pod');
   document.getElementById(buttonId).textContent = liveryLabel(player);
+  refreshExtraControls();
 }
 
 function liveryLabel(player) {
   if (player.carId === 'caymanGT4') return player.livery === 'rally' ? 'Beckenbauer #12' : 'Clean Factory';
   if (player.carId === 'skylineR32') return player.livery === 'rally' ? 'Calsonic #12 Gr.A' : 'Factory / Nismo';
   if (player.carId === 'evoVI') return player.livery === 'tme' ? 'Tommi Makinen' : player.livery === 'rally' ? 'Rally' : 'Clean';
+  if (player.carId === 'grYarisRally1') {
+    return { dmgmori: 'DMG MORI', redwhite: 'Red/White GR', black: 'Matte Black', silver: 'Finland Silver #69', clean: 'Custom Paint' }[player.livery] || 'DMG MORI';
+  }
+  if (player.carId === 'lanciaStratos') return player.livery === 'rally' ? 'Alitalia #1' : 'Clean';
+  if (player.carId === 'amgGtTrack') {
+    return { track55: 'Silver Magno #55', petronas: 'Stealth Teal', magma: 'Magma Beam', clean: 'Custom Paint' }[player.livery] || 'Silver Magno #55';
+  }
+  if (player.carId === 'audiQuattroS1') return player.livery === 'rally' ? 'HB Röhrl #5' : 'Clean';
   return player.livery === 'rally' ? 'Rally' : 'Clean';
+}
+
+function refreshExtraControls() {
+  for (const player of players) {
+    const row = document.getElementById(player.slot === 1 ? 'p1-extra' : 'p2-extra');
+    if (!row) continue;
+    const show = ['grYarisRally1', 'audiQuattroS1', 'lanciaStratos', 'amgGtTrack'].includes(player.carId) && (player.slot === 1 || splitScreen);
+    row.hidden = !show;
+    const wing = row.querySelector('[data-extra="wing"]');
+    const aero = row.querySelector('[data-extra="aero"]');
+    const pod = row.querySelector('[data-extra="pod"]');
+    const wingLabel = ({
+      grYarisRally1: { loop: 'Loop Wing', none: 'Wing Off' },
+      lanciaStratos: { roof: 'Roof Wing', none: 'Wing Off' },
+      amgGtTrack: { track: 'Track Bi-Plane', gt3: 'GT3 Swan-Neck', clean: 'Clean' },
+      audiQuattroS1: { e2: 'S1 E2', e1: 'S1 E1', lip: 'Road Lip' },
+    }[player.carId] || {})[player.spoiler] || 'Wing';
+    if (wing) wing.textContent = wingLabel;
+    if (aero) {
+      aero.hidden = typeof player.carRig.setSideAero !== 'function';
+      aero.textContent = player.sideAero === 'hex' ? 'Hex Vent' : '3D Pod';
+    }
+    if (pod) {
+      pod.hidden = typeof player.carRig.setLightPod !== 'function';
+      const podLabel = player.carId === 'amgGtTrack' ? 'Canards' : player.carId === 'lanciaStratos' ? 'Carello' : player.carId === 'audiQuattroS1' ? 'Hella Pod' : 'LED Pod';
+      pod.textContent = player.lightPod ? `${podLabel} ON` : `${podLabel} OFF`;
+    }
+  }
 }
 
 function refreshSkylineControls() {
