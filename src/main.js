@@ -41,6 +41,7 @@ import { buildOuninpohjaStage } from './tracks/ouninpohjaFull.js';
 import { buildPikesPeakStage } from './tracks/pikesPeakFull.js';
 import { buildHakoneStage } from './tracks/hakoneFull.js';
 import { buildGunsaiStage } from './tracks/gunsaiFull.js';
+import { tagSmallFlora } from './tracks/stageLandmarks.js';
 import { createRouteMinimap } from './tracks/routeMinimap.js';
 import {
   createGhostRecorder,
@@ -66,6 +67,7 @@ const shell = document.getElementById('viewport-shell');
 const renderer = createRenderer(shell);
 const { scene, lights } = createSceneBundle(renderer);
 let track = createProvingGround();
+tagSmallFlora(track.group);
 scene.add(track.group);
 let trackId = 'proving';
 let stageClock = 0;
@@ -380,6 +382,7 @@ function loop() {
   const views = splitScreen
     ? createDefaultViews(players[0].cameraController.camera, players[1].cameraController.camera)
     : createDefaultViews(players[0].cameraController.camera);
+  applyEcoFarPlane();
   renderSplitScreen(scene, views, (_view, index) => applyGhostView(index));
   layoutSplitHud();
   renderBattleUi();
@@ -420,6 +423,7 @@ function handleHotkeys() {
   if (consumeKey('Tab')) swapCar(players[0], nextCarId(players[0].carId));
   if (consumeKey('KeyN')) {
     night = !night;
+    applyEcoFarPlane();
     applyLightingMode(scene, renderer, lights, night);
     track.setNightLighting?.(night ? 1.0 : 0.15);
     for (const player of players) {
@@ -559,6 +563,7 @@ function switchTrack(nextId, force = false) {
       ? buildHighCraftHarunaStage(customGpxDef)
       : STAGE_BUILDERS[nextId]();
   scene.add(track.group);
+  tagSmallFlora(track.group);
   applyRoadsideShadows();
   spawnName = track.spawns.start ? 'start' : 'skidpad';
   const wantNight = !!track.stage?.defaultNight;
@@ -566,6 +571,7 @@ function switchTrack(nextId, force = false) {
     night = wantNight;
     applyLightingMode(scene, renderer, lights, night);
   }
+  applyEcoFarPlane();
   track.setNightLighting?.(night ? 1.0 : 0.15);
   for (const player of players) {
     if (night && player.carRig.setHeadlightMode) {
@@ -697,6 +703,7 @@ function setQuality(next) {
   quality = next === 'eco' ? 'eco' : 'high';
   applyShadowQuality(renderer, lights, quality);
   applyRoadsideShadows();
+  applyEcoFarPlane();
   const button = document.getElementById('quality-toggle');
   if (button) button.textContent = quality === 'eco' ? 'Eco 2P' : 'High';
 }
@@ -711,8 +718,30 @@ function applyRoadsideShadows() {
   });
 }
 
+const ECO_FOREST_STAGES = new Set([
+  'haruna_downhill',
+  'fafe_gravel',
+  'irohazaka',
+  'ouninpohja',
+  'hakone',
+  'gunsai',
+  'gpx_import',
+]);
+
+function applyEcoFarPlane() {
+  const tight = quality === 'eco' && splitScreen && (night || ECO_FOREST_STAGES.has(trackId));
+  const far = tight ? 480 : 420;
+  for (const player of players) {
+    const camera = player.cameraController?.camera;
+    if (!camera || camera.far === far) continue;
+    camera.far = far;
+    camera.updateProjectionMatrix();
+  }
+}
+
 function setSplitScreen(on) {
   splitScreen = on;
+  applyEcoFarPlane();
   if (!on) stopBattle(battle);
   players[1].carRig.root.visible = on;
   if (on) {
@@ -1755,6 +1784,37 @@ function installQaHook() {
       switchTrack(nextId, true);
       return this.getTelemetry();
     },
+    setSplitScreen(on) {
+      setSplitScreen(!!on);
+      return this.getRenderState();
+    },
+    setQuality(next) {
+      setQuality(next);
+      return this.getRenderState();
+    },
+    setGarage(on) {
+      setGarageOpen(!!on);
+      return this.getMemory();
+    },
+    setGarageTheme(theme) {
+      garage.setTheme(theme);
+      return garage.getMood();
+    },
+    getRenderState() {
+      return {
+        drawCalls: readRenderStats(renderer).drawCalls,
+        splitScreen,
+        quality,
+        shadowAutoUpdate: renderer.shadowMap.autoUpdate,
+        shadowNeedsUpdate: renderer.shadowMap.needsUpdate,
+        far: players[0].cameraController.camera.far,
+        geometries: renderer.info.memory.geometries,
+        textures: renderer.info.memory.textures,
+        trackId,
+        carId: players[0].carId,
+        garageOpen,
+      };
+    },
     swapCar(carId) {
       swapCar(players[0], carId);
       return this.getMemory();
@@ -1765,23 +1825,15 @@ function installQaHook() {
       const player = players[0];
       for (let i = 0; i < limit && !stageFinished; i += 1) {
         const progress = track.getProgress(player.vehicle.pos);
-        const rawS = progress.rawS ?? progress.sMeters;
-        const look = track.sampleAtS ? track.sampleAtS(Math.min((track.samples?.at(-1)?.s ?? rawS + 14), rawS + 14)) : null;
-        let steer = 0;
-        if (look) {
-          const dx = look.pos.x - player.vehicle.pos.x;
-          const dz = look.pos.z - player.vehicle.pos.z;
-          const desired = Math.atan2(dx, dz);
-          let err = desired - player.vehicle.yaw;
-          while (err > Math.PI) err -= Math.PI * 2;
-          while (err < -Math.PI) err += Math.PI * 2;
-          steer = THREE.MathUtils.clamp(err * 1.6, -1, 1);
-        }
+        let err = (progress.headingYaw ?? player.vehicle.yaw) - player.vehicle.yaw;
+        while (err > Math.PI) err -= Math.PI * 2;
+        while (err < -Math.PI) err += Math.PI * 2;
+        const steer = THREE.MathUtils.clamp(err * 1.5 - (progress.lateralOffset || 0) * 0.12, -1, 1);
         const speed = player.telemetry?.speedKmh ?? 0;
         const packet = qaInput({
           steer,
           throttle: speed > 48 ? 0.25 : 1,
-          brake: speed > 64 || Math.abs(steer) > 0.72 ? 0.28 : 0,
+          brake: speed > 72 ? 0.28 : 0,
         });
         player.input = packet;
         player.telemetry = stepPhysics(player.vehicle, player.input, track, step);

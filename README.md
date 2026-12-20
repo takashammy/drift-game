@@ -1,6 +1,6 @@
 # Rally & Touge 3D
 
-1080p Three.js rally and touge game with five cars, five stages, live GPX import, a 3D garage, phone gyro controllers, and 2P split-screen.
+1080p Three.js rally and touge game with a 10-car roster, Proving Ground plus eight high-fidelity stages, live GPX import, a 3D garage, phone gyro controllers, and 2P split-screen.
 
 ## Cars
 
@@ -9,17 +9,32 @@
 - 1985 Toyota AE86 Trueno
 - 1993 Mazda RX-7 FD3S
 - 2020 Porsche 718 Cayman GT4
+- Nissan Skyline GT-R R32
+- 2024 Toyota GR Yaris Rally1 Hybrid
+- 1985 Audi Sport Quattro S1 E2
+- 1975 Lancia Stratos HF
+- 2022 Mercedes-AMG GT Track Series
+
+Each car has its own procedural Web Audio engine voice.
 
 ## Stages
 
 - Proving Ground
 - Mt. Haruna (Real Route 33)
-- Fafe Gravel
-- Col de Turini
-- Irohazaka Downhill
+- Fafe Gravel (WRC)
+- Col de Turini (Monte Carlo)
+- Irohazaka Downhill (Nikko)
+- Ouninpohja (Rally Finland)
+- Pikes Peak Upper (1987)
+- Hakone Turnpike (MF Ghost)
+- Gunsai Touge (Closed Loop)
 - Live **Import .GPX** from the track menu
 
-Irohazaka uses the Japanese touge night kit, Fafe uses the WRC forest kit, and Turini uses the Monte Carlo alpine kit.
+Haruna and Irohazaka start at night. Gunsai is a closed loop with a lap counter, best lap, and a fastest-lap ghost.
+
+## Garage
+
+Press **G** for the 3D garage bay. The mood button switches between the WRC Service Bay and the Midnight Touge Shop. The bay keeps custom paint, liveries, wings, tires, and upgrades for each car.
 
 ## Controls
 
@@ -28,6 +43,8 @@ Irohazaka uses the Japanese touge night kit, Fafe uses the WRC forest kit, and T
 - Phone: scan the QR code, tilt to steer, touch throttle / brake / handbrake
 - Tab swap car, G garage, F2 split-screen, N night, C camera, M mute, R restart, Esc pause, F11 fullscreen
 - Quality: **High** or **Eco 2P**
+
+2P split-screen renders one shared shadow map for both viewports. Eco 2P uses a 512 shadow map, drops small roadside flora shadows, and tightens the far plane to 480 on night and forest stages.
 
 ## Local play
 

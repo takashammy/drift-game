@@ -168,8 +168,11 @@ export function renderSplitScreen(scene, views, beforeView) {
   renderer.setScissorTest(true);
   renderer.setClearColor(scene.background || 0x000000, 1);
   renderer.clear();
+  const sharedShadow = views.length > 1;
+  renderer.shadowMap.autoUpdate = !sharedShadow;
   for (let i = 0; i < views.length; i++) {
     const view = views[i];
+    if (sharedShadow) renderer.shadowMap.needsUpdate = i === 0;
     beforeView?.(view, i);
     renderer.setViewport(view.x, view.y, view.w, view.h);
     renderer.setScissor(view.x, view.y, view.w, view.h);

@@ -1,12 +1,19 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
+function isTurbineRotor(group) {
+  if (!group?.isGroup) return false;
+  const hasNose = group.children.some((child) => child.geometry?.type === 'ConeGeometry');
+  const hasArms = group.children.some((child) => child.isGroup);
+  return hasNose && hasArms;
+}
+
 function isLiveMesh(obj) {
   if (obj.userData?.phase != null) return true;
   if (obj.geometry?.type === 'SphereGeometry' && obj.position.y > 19) return true;
   let parent = obj.parent;
   while (parent) {
-    if (parent.isGroup && parent.children.some((child) => child.geometry?.type === 'ConeGeometry')) return true;
+    if (isTurbineRotor(parent)) return true;
     parent = parent.parent;
   }
   const mat = obj.material;
@@ -22,6 +29,20 @@ export function findLandmarksGroup(group) {
     if (child.isGroup && child.visible !== false) return child;
   }
   return null;
+}
+
+function materialKey(mat) {
+  if (!mat || mat.type !== 'MeshStandardMaterial' || mat.map || mat.transparent || mat.vertexColors) return mat.uuid;
+  return [
+    mat.type,
+    mat.color?.getHexString?.() || '',
+    mat.roughness ?? '',
+    mat.metalness ?? '',
+    mat.emissive?.getHexString?.() || '',
+    mat.emissiveIntensity ?? '',
+    mat.side ?? '',
+    mat.flatShading ? 1 : 0,
+  ].join('|');
 }
 
 export function mergeStaticLandmarks(root) {
@@ -43,7 +64,7 @@ export function mergeStaticLandmarks(root) {
       if (name !== 'position' && name !== 'normal' && name !== 'uv') geo.deleteAttribute(name);
     });
     geo.applyMatrix4(obj.matrixWorld);
-    const key = mat.uuid;
+    const key = materialKey(mat);
     if (!buckets.has(key)) buckets.set(key, { mat, geos: [], castShadow: false, receiveShadow: false });
     const bucket = buckets.get(key);
     bucket.geos.push(geo);
@@ -75,8 +96,33 @@ export function mergeStaticLandmarks(root) {
   });
 }
 
+export function tagSmallFlora(root) {
+  if (!root) return;
+  const box = new THREE.Box3();
+  const size = new THREE.Vector3();
+  const matrix = new THREE.Matrix4();
+  const position = new THREE.Vector3();
+  const quaternion = new THREE.Quaternion();
+  const scale = new THREE.Vector3();
+  root.traverse((obj) => {
+    if (!obj.isInstancedMesh || !obj.geometry) return;
+    if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
+    box.copy(obj.geometry.boundingBox);
+    box.getSize(size);
+    let height = size.y;
+    if (obj.count > 0) {
+      obj.getMatrixAt(0, matrix);
+      matrix.decompose(position, quaternion, scale);
+      height *= Math.max(scale.y, 0.001);
+    }
+    const organic = !!obj.instanceColor;
+    obj.userData.smallRoadside = organic && height < 2.8;
+  });
+}
+
 export function finishStage(built, sharedTex, meta) {
   mergeStaticLandmarks(built.group);
+  tagSmallFlora(built.group);
   const start = built.spawns.start;
   built.stage = {
     id: meta.id,

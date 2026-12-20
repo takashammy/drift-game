@@ -193,20 +193,28 @@ export function collapseStandardVertexPbr(group, options = {}) {
   return 1;
 }
 
+function articulatedGroups(rig) {
+  const groups = [];
+  rig.chassisGroup.traverse((obj) => {
+    if (obj !== rig.chassisGroup && TOGGLE_GROUP.test(obj.name || '')) groups.push(obj);
+  });
+  return groups;
+}
+
 function optimizeCarRig(rig) {
-  rig.chassisGroup.children.forEach((child) => {
-    if (!TOGGLE_GROUP.test(child.name || '')) return;
-    mergeGroupByMaterial(child);
-    collapseStandardVertexPbr(child);
+  // Merge inside each pop-up pivot, Cibie fog group, and AMG canard group
+  // so the hinges still move while those kits cost fewer draw calls.
+  articulatedGroups(rig).forEach((group) => {
+    mergeGroupByMaterial(group);
+    collapseStandardVertexPbr(group);
   });
   optimizeStaticChassis(rig.chassisGroup);
   collapseStandardVertexPbr(rig.chassisGroup, { skipToggleGroups: true });
   atlasStaticDecals(rig.chassisGroup, { skipToggleGroups: true });
   atlasTransparentDecals(rig.chassisGroup, { skipToggleGroups: true });
-  rig.chassisGroup.children.forEach((child) => {
-    if (!TOGGLE_GROUP.test(child.name || '')) return;
-    atlasStaticDecals(child);
-    atlasTransparentDecals(child);
+  articulatedGroups(rig).forEach((group) => {
+    atlasStaticDecals(group);
+    atlasTransparentDecals(group);
   });
   optimizeWheels(rig);
   optimizeBrakes(rig);
