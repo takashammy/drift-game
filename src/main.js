@@ -33,13 +33,15 @@ import {
   saveSelection,
 } from './garage/garageStore.js';
 import { createProvingGround } from './tracks/provingGround.js';
-import { loadStage } from './tracks/trackLoader.js';
 import { buildHighCraftHarunaStage, parseGpxXml } from './tracks/harunaFull.js';
+import { buildFafeStage } from './tracks/fafeFull.js';
+import { buildTuriniStage } from './tracks/turiniFull.js';
+import { buildIrohazakaStage } from './tracks/irohazakaFull.js';
+import { buildOuninpohjaStage } from './tracks/ouninpohjaFull.js';
+import { buildPikesPeakStage } from './tracks/pikesPeakFull.js';
+import { buildHakoneStage } from './tracks/hakoneFull.js';
+import { buildGunsaiStage } from './tracks/gunsaiFull.js';
 import { createRouteMinimap } from './tracks/routeMinimap.js';
-import harunaDownhill from './tracks/data/haruna_downhill.json';
-import fafeGravel from './tracks/data/fafe_gravel.json';
-import colDeTurini from './tracks/data/col_de_turini.json';
-import irohazaka from './tracks/data/irohazaka.json';
 import {
   createGhostRecorder,
   loadGhost,
@@ -69,12 +71,19 @@ let trackId = 'proving';
 let stageClock = 0;
 let stageRunning = false;
 let stageFinished = false;
-const STAGES = {
-  proving: null,
-  haruna_downhill: harunaDownhill,
-  fafe_gravel: fafeGravel,
-  col_de_turini: colDeTurini,
-  irohazaka: irohazaka,
+let stageElapsed = 0;
+let lapCount = 1;
+let bestLapSec = null;
+let prevStageS = null;
+const STAGE_BUILDERS = {
+  haruna_downhill: () => buildHighCraftHarunaStage(),
+  fafe_gravel: () => buildFafeStage(),
+  col_de_turini: () => buildTuriniStage(),
+  irohazaka: () => buildIrohazakaStage(),
+  ouninpohja: () => buildOuninpohjaStage(),
+  pikesPeak: () => buildPikesPeakStage(),
+  hakone: () => buildHakoneStage(),
+  gunsai: () => buildGunsaiStage(),
 };
 let customGpxDef = null;
 const routeMinimap = createRouteMinimap(document.getElementById('route-minimap'));
@@ -356,6 +365,8 @@ function loop() {
     syncCar(player, dt);
     updateChaseCamera(player.cameraController, player.telemetry, dt);
   }
+  stageElapsed += dt;
+  updateActiveStage(dt);
   shadowFrame += 1;
   if (quality !== 'eco' || shadowFrame % 2 === 0) {
     followSplitShadow(lights, live.map((player) => player.carRig.root.position), splitScreen, quality === 'eco' ? 0.5 : 1);
@@ -519,6 +530,8 @@ function resetPlayers(name) {
   stageClock = 0;
   stageRunning = false;
   stageFinished = false;
+  lapCount = 1;
+  prevStageS = null;
   startGhostRecording(ghostRecorder);
   for (const player of players) {
     resetVehicle(player.vehicle, spawnFor(player.slot, track.spawns[spawnName] || track.spawns.start || track.spawns.skidpad));
@@ -535,18 +548,16 @@ function snapToRoad(player) {
 }
 
 function switchTrack(nextId, force = false) {
-  const known = nextId === 'gpx_import' ? !!customGpxDef : STAGES.hasOwnProperty(nextId);
+  const known = nextId === 'gpx_import' ? !!customGpxDef : nextId === 'proving' || !!STAGE_BUILDERS[nextId];
   if (!known || (!force && nextId === trackId)) return;
   scene.remove(track.group);
   track.dispose?.();
   trackId = nextId;
   track = nextId === 'proving'
     ? createProvingGround()
-    : nextId === 'haruna_downhill'
-      ? buildHighCraftHarunaStage()
-      : nextId === 'gpx_import'
-        ? buildHighCraftHarunaStage(customGpxDef)
-        : loadStage(STAGES[nextId]);
+    : nextId === 'gpx_import'
+      ? buildHighCraftHarunaStage(customGpxDef)
+      : STAGE_BUILDERS[nextId]();
   scene.add(track.group);
   applyRoadsideShadows();
   spawnName = track.spawns.start ? 'start' : 'skidpad';
@@ -570,6 +581,9 @@ function switchTrack(nextId, force = false) {
   stageClock = 0;
   stageRunning = false;
   stageFinished = false;
+  lapCount = 1;
+  bestLapSec = null;
+  prevStageS = null;
   startGhostRecording(ghostRecorder);
   refreshGhostForTrack();
   const select = document.getElementById('track-select');
@@ -585,21 +599,30 @@ function clearGpxStatus() {
   status.textContent = '';
 }
 
+function updateActiveStage(dt) {
+  if (typeof track.update !== 'function') return;
+  const cam = players[0].cameraController.camera.position;
+  if (track.stage?.id === 'fafe_gravel') track.update(dt);
+  else if (track.stage?.id === 'col_de_turini') track.update(stageElapsed, cam);
+  else track.update(stageElapsed);
+}
+
 function updateStageHud(dt) {
   const pill = document.getElementById('stage-pill');
   const note = document.getElementById('pacenote');
   const finish = document.getElementById('finish-banner');
   if (!pill || !note || !finish) return;
-  const pointToPoint = !!track.getProgress && track.stage && !track.stage.loop;
+  const timed = !!track.getProgress && !!track.stage;
+  const loop = !!track.stage?.loop;
   if (garageOpen) {
     pill.hidden = true;
     note.hidden = true;
     finish.hidden = true;
     return;
   }
-  pill.hidden = !pointToPoint;
+  pill.hidden = !timed;
   note.hidden = true;
-  if (!pointToPoint) {
+  if (!timed) {
     finish.hidden = true;
     return;
   }
@@ -610,17 +633,35 @@ function updateStageHud(dt) {
     if (!splitScreen) recordGhostSample(ghostRecorder, dt, players[0].vehicle, THREE.MathUtils.degToRad(players[0].vehicle.steerAngleDeg));
   }
   updateGhostCar();
-  if (!stageFinished && progress.sMeters >= track.finishLineS) {
+  if (loop) {
+    const length = track.totalLength || progress.totalLength || 1;
+    if (stageRunning && prevStageS != null && prevStageS > length * 0.82 && progress.sMeters < length * 0.18) {
+      if (bestLapSec == null || stageClock < bestLapSec) bestLapSec = stageClock;
+      finishGhostRun();
+      lapCount += 1;
+      stageClock = 0;
+      startGhostRecording(ghostRecorder);
+    }
+    prevStageS = progress.sMeters;
+  } else if (!stageFinished && progress.sMeters >= track.finishLineS) {
     stageFinished = true;
     stageRunning = false;
     finishGhostRun();
   }
   const pct = Math.round(progress.progress01 * 100);
-  document.getElementById('stage-progress').textContent = `${pct}% · ${(progress.sMeters / 1000).toFixed(2)} km`;
-  document.getElementById('stage-timer').textContent = formatStageTime(stageClock);
+  if (loop) {
+    const best = bestLapSec == null ? '—' : formatStageTime(bestLapSec);
+    document.getElementById('stage-progress').textContent = `LAP ${lapCount} · ${pct}%`;
+    document.getElementById('stage-timer').textContent = `${formatStageTime(stageClock)} · Best ${best}`;
+  } else {
+    document.getElementById('stage-progress').textContent = `${pct}% · ${(progress.sMeters / 1000).toFixed(2)} km`;
+    document.getElementById('stage-timer').textContent = formatStageTime(stageClock);
+  }
   const next = progress.nextCorner;
   if (next && !stageFinished) {
-    const remain = Math.max(0, Math.round((next.turnInS ?? next.sMeters) - progress.sMeters));
+    let delta = (next.turnInS ?? next.sMeters) - progress.sMeters;
+    if (loop && delta < -((track.totalLength || progress.totalLength || 1) * 0.5)) delta += track.totalLength || progress.totalLength;
+    const remain = Math.max(0, Math.round(delta));
     if (progress.sMeters >= next.sMeters - 4 && remain <= 140) {
       note.hidden = false;
       note.textContent = `${next.label} · ${remain}m`;
@@ -1693,6 +1734,8 @@ function installQaHook() {
         stageClock,
         stageRunning,
         stageFinished,
+        lapCount,
+        bestLapSec,
         progress,
         driftScore: player.driftScore?.totalScore ?? 0,
         driftActive: player.driftScore?.activePoints ?? 0,

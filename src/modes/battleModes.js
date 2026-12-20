@@ -3,6 +3,19 @@ const OVERTAKE_HOLD_SEC = 2;
 const BATTLE_TIME_SEC = 90;
 const CAR_RADIUS_M = 2.15;
 
+function wrappedStageGap(track, leadPos, chasePos) {
+  const leadS = track.getProgress(leadPos).sMeters;
+  const chaseS = track.getProgress(chasePos).sMeters;
+  let gap = leadS - chaseS;
+  if (track.stage?.loop) {
+    const length = track.totalLength || track.getProgress(leadPos).totalLength || 1;
+    const half = length * 0.5;
+    if (gap > half) gap -= length;
+    if (gap < -half) gap += length;
+  }
+  return gap;
+}
+
 export function createBattleState() {
   return {
     modeId: 'touge_battle',
@@ -82,8 +95,8 @@ export function updateBattle(state, players, dt, track) {
 
   const lead = players[state.leadSlot - 1].vehicle;
   const chase = players[state.leadSlot === 1 ? 1 : 0].vehicle;
-  const gap = track?.getProgress && track.stage && !track.stage.loop
-    ? track.getProgress(lead.pos).sMeters - track.getProgress(chase.pos).sMeters
+  const gap = track?.getProgress && track.stage
+    ? wrappedStageGap(track, lead.pos, chase.pos)
     : signedGap(lead, chase);
   state.gapMeters = gap;
   state.tugProgress = clamp(gap / WIN_GAP_M, -1, 1);

@@ -2,7 +2,7 @@ export function createRouteMinimap(canvas) {
   const ctx = canvas.getContext('2d');
 
   function draw(track, players, splitScreen) {
-    const stageTrack = !!track?.samples?.length && !!track.getProgress && track.stage && !track.stage.loop;
+    const stageTrack = !!track?.samples?.length && !!track.getProgress && !!track.stage;
     canvas.hidden = !stageTrack;
     if (!stageTrack) return;
 
