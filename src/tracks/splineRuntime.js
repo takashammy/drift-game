@@ -54,6 +54,42 @@ export function createSplineRuntime(rawSamples, options = {}) {
   const segCount = loop ? count : Math.max(0, count - 1);
   const totalLength = options.totalLength || (count ? pts[count - 1].s : 1);
 
+  // Precompute unit 2D bisector tangents at every vertex so adjacent segment
+  // divider planes match identically (C0-continuous height & s on tight hairpins).
+  const vtxTx = new Float64Array(count);
+  const vtxTz = new Float64Array(count);
+  for (let i = 0; i < count; i++) {
+    let bx = 0;
+    let bz = 0;
+    if (count >= 2) {
+      if (i > 0 || loop) {
+        const prev = pts[(i - 1 + count) % count];
+        const cur = pts[i];
+        const dx = cur.x - prev.x;
+        const dz = cur.z - prev.z;
+        const len = Math.hypot(dx, dz);
+        if (len > 1e-6) { bx += dx / len; bz += dz / len; }
+      }
+      if (i < count - 1 || loop) {
+        const cur = pts[i];
+        const next = pts[(i + 1) % count];
+        const dx = next.x - cur.x;
+        const dz = next.z - cur.z;
+        const len = Math.hypot(dx, dz);
+        if (len > 1e-6) { bx += dx / len; bz += dz / len; }
+      }
+    }
+    const bLen = Math.hypot(bx, bz);
+    if (bLen > 1e-6) {
+      vtxTx[i] = bx / bLen;
+      vtxTz[i] = bz / bLen;
+    } else {
+      const fLen = Math.hypot(pts[i].tx, pts[i].tz) || 1;
+      vtxTx[i] = pts[i].tx / fLen;
+      vtxTz[i] = pts[i].tz / fLen;
+    }
+  }
+
   // Build O(1) 2D spatial hash grid of segment midpoints/endpoints
   const grid = new Map();
   function insert(segIdx, x, z) {
@@ -154,9 +190,50 @@ export function createSplineRuntime(rawSamples, options = {}) {
       }
     }
 
-    const a = pts[best.segIdx];
-    const b = pts[(best.segIdx + 1) % count];
-    const t = best.t;
+    // Refine inside-hairpin projection using shared vertex bisector planes so
+    // adjacent segments hand off smoothly at t=1 <-> t=0 with zero height steps.
+    let segIdx = best.segIdx;
+    let t = best.t;
+    let px = best.px;
+    let pz = best.pz;
+    let dx = best.dx;
+    let dz = best.dz;
+    let distSq = best.distSq;
+    let bestWedgeDist = Infinity;
+    for (let off = -2; off <= 2; off++) {
+      let candIdx = segIdx + off;
+      if (loop) {
+        candIdx = ((candIdx % segCount) + segCount) % segCount;
+      } else if (candIdx < 0 || candIdx >= segCount) {
+        continue;
+      }
+      const nextIdx = (candIdx + 1) % count;
+      const a = pts[candIdx];
+      const b = pts[nextIdx];
+      const dA = (x - a.x) * vtxTx[candIdx] + (z - a.z) * vtxTz[candIdx];
+      const dB = (x - b.x) * vtxTx[nextIdx] + (z - b.z) * vtxTz[nextIdx];
+      if (dA >= -1e-6 && dB <= 1e-6 && (dA - dB) > 1e-5) {
+        const wt = Math.max(0, Math.min(1, dA / (dA - dB)));
+        const wpx = a.x + (b.x - a.x) * wt;
+        const wpz = a.z + (b.z - a.z) * wt;
+        const wdx = x - wpx;
+        const wdz = z - wpz;
+        const wDistSq = wdx * wdx + wdz * wdz;
+        if (wDistSq < bestWedgeDist && wDistSq <= best.distSq + 6.25) {
+          bestWedgeDist = wDistSq;
+          segIdx = candIdx;
+          t = wt;
+          px = wpx;
+          pz = wpz;
+          dx = wdx;
+          dz = wdz;
+          distSq = wDistSq;
+        }
+      }
+    }
+
+    const a = pts[segIdx];
+    const b = pts[(segIdx + 1) % count];
 
     let lx = a.lx + (b.lx - a.lx) * t;
     let lz = a.lz + (b.lz - a.lz) * t;
@@ -183,19 +260,20 @@ export function createSplineRuntime(rawSamples, options = {}) {
       const wrapLen = Math.max(segLen, totalLength - a.s);
       sVal = (a.s + wrapLen * t) % totalLength;
     }
+    if (loop && sVal >= totalLength - 1e-4) sVal = 0;
 
     const dyaw = Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw));
     const yaw = a.yaw + dyaw * t;
     const halfWidth = (a.halfWidth ?? defaultHalfWidth) + ((b.halfWidth ?? defaultHalfWidth) - (a.halfWidth ?? defaultHalfWidth)) * t;
-    const lateral = best.dx * lx + best.dz * lz;
+    const lateral = dx * lx + dz * lz;
 
     return {
-      segIdx: best.segIdx,
+      segIdx,
       t,
       s: sVal,
-      x: best.px,
+      x: px,
       y,
-      z: best.pz,
+      z: pz,
       lx,
       lz,
       tx,
@@ -213,7 +291,7 @@ export function createSplineRuntime(rawSamples, options = {}) {
       surface: (t < 0.5 ? a.surface : b.surface) || fallbackSurface,
       gutterSide: t < 0.5 ? a.gutterSide : b.gutterSide,
       lateral,
-      dist: Math.sqrt(best.distSq),
+      dist: Math.sqrt(distSq),
       slopeDs,
     };
   }
