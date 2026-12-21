@@ -5,7 +5,7 @@ import { collapseStandardVertexPbr, mergeGroupByMaterial } from '../cars/carFact
 const TOUGE = { x: 82, z: -48, rInner: 20, rOuter: 33.5, gMin: 19.6, gMax: 21.4 };
 const GRAVEL = { x: -70, z: 38, rx: 46, rz: 36, halfW: 8.5 };
 const SNOW = { minX: -115, maxX: -35, minZ: -108, maxZ: -38 };
-const RAMP = { x: 0, zCenter: 58, halfW: 6.5, halfLen: 11.5, peakH: 2.35 };
+const RAMP = { x: 0, zCenter: 58, halfW: 6.5, halfLen: 11.5, peakH: 2.55 };
 
 const MATS = {
   grass: new THREE.MeshStandardMaterial({ color: 0x4c7042, roughness: 0.94 }),
@@ -237,13 +237,24 @@ function addSnow(group) {
   group.add(pad);
 }
 
+function rampHeightAtDz(dz) {
+  if (Math.abs(dz) >= RAMP.halfLen) return 0;
+  if (dz >= 0) {
+    // Smooth concave kicker lip (approaching from +Z toward -Z): slope builds cleanly to lip at dz=0!
+    const t = (RAMP.halfLen - dz) / RAMP.halfLen; // 0 at start -> 1 at lip
+    return Math.pow(t, 1.35) * RAMP.peakH;
+  }
+  // Steep drop-off / landing ramp on the -Z side so car cleanly separates at dz=0
+  const tDown = (dz + RAMP.halfLen) / RAMP.halfLen; // 1 at lip -> 0 at far end
+  return Math.pow(tDown, 4.0) * RAMP.peakH;
+}
+
 function addRamp(group) {
-  const geo = new THREE.PlaneGeometry(RAMP.halfW * 2, RAMP.halfLen * 2, 2, 24);
+  const geo = new THREE.PlaneGeometry(RAMP.halfW * 2, RAMP.halfLen * 2, 2, 28);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
-    const t = THREE.MathUtils.clamp((pos.getZ(i) + RAMP.halfLen) / (RAMP.halfLen * 2), 0, 1);
-    pos.setY(i, Math.sin(t * Math.PI) * RAMP.peakH);
+    pos.setY(i, rampHeightAtDz(pos.getZ(i)));
   }
   geo.computeVertexNormals();
   const mesh = new THREE.Mesh(geo, MATS.tarmac);
@@ -300,8 +311,7 @@ function sampleHeight(x, z) {
   const dxR = Math.abs(x - RAMP.x);
   const dzR = z - RAMP.zCenter;
   if (dxR <= RAMP.halfW && Math.abs(dzR) <= RAMP.halfLen) {
-    const t = (dzR + RAMP.halfLen) / (RAMP.halfLen * 2);
-    return Math.sin(t * Math.PI) * RAMP.peakH;
+    return rampHeightAtDz(dzR);
   }
   const dxT = x - TOUGE.x;
   const dzT = z - TOUGE.z;
@@ -316,9 +326,15 @@ function sampleHeightAndNormal(x, z) {
   const dxR = Math.abs(x - RAMP.x);
   const dzR = z - RAMP.zCenter;
   if (dxR <= RAMP.halfW && Math.abs(dzR) <= RAMP.halfLen) {
-    const t = (dzR + RAMP.halfLen) / (RAMP.halfLen * 2);
-    const y = Math.sin(t * Math.PI) * RAMP.peakH;
-    const dhdz = (Math.cos(t * Math.PI) * Math.PI * RAMP.peakH) / (RAMP.halfLen * 2);
+    const y = rampHeightAtDz(dzR);
+    let dhdz;
+    if (dzR >= 0) {
+      const t = Math.max(0.001, (RAMP.halfLen - dzR) / RAMP.halfLen);
+      dhdz = (-1.35 * Math.pow(t, 0.35) * RAMP.peakH) / RAMP.halfLen;
+    } else {
+      const tDown = Math.max(0.001, (dzR + RAMP.halfLen) / RAMP.halfLen);
+      dhdz = (4.0 * Math.pow(tDown, 3.0) * RAMP.peakH) / RAMP.halfLen;
+    }
     const inv = 1 / Math.hypot(0, 1, -dhdz);
     return {
       y,
@@ -376,7 +392,7 @@ function sampleSurface(x, z) {
   if (x >= SNOW.minX && x <= SNOW.maxX && z >= SNOW.minZ && z <= SNOW.maxZ) return { surfaceId: 'snow' };
   const gd = Math.hypot((x - GRAVEL.x) / GRAVEL.rx, (z - GRAVEL.z) / GRAVEL.rz);
   if (gd >= 0.78 && gd <= 1.24) return { surfaceId: 'gravel' };
-  return { surfaceId: 'gravel' };
+  return { surfaceId: 'grass' };
 }
 
 function collideBounds(pos, vel) {

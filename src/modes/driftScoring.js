@@ -1,3 +1,6 @@
+const TRANSITION_COOLDOWN_SEC = 0.45;
+const TRANSITION_MIN_SLIP_DEG = 15;
+
 export function createDriftScore() {
   return {
     totalScore: 0,
@@ -9,6 +12,7 @@ export function createDriftScore() {
     lastBankedPopup: null,
     drifting: false,
     lastSlipSign: 0,
+    slipHoldSec: 0,
   };
 }
 
@@ -25,6 +29,8 @@ export function updateDriftScore(state, telemetry, dt, guardrailDistance) {
     state.drifting = false;
     state.gutterBonusActive = false;
     state.proximityBonusActive = false;
+    state.slipHoldSec = 0;
+    state.lastSlipSign = 0;
     return state;
   }
 
@@ -36,13 +42,23 @@ export function updateDriftScore(state, telemetry, dt, guardrailDistance) {
   if (drifting) {
     const slipSign = Math.sign(telemetry.slipAngleDeg) || 1;
     if (!state.drifting && state.comboTimeLeft > 0) {
-      state.multiplier = Math.min(5, state.multiplier + 0.5);
+      if (state.slipHoldSec >= TRANSITION_COOLDOWN_SEC || state.lastSlipSign === 0) {
+        state.multiplier = Math.min(5, state.multiplier + 0.5);
+      }
+      state.slipHoldSec = 0;
     } else if (!state.drifting && state.comboTimeLeft <= 0 && state.activePoints <= 0) {
       state.multiplier = 1;
+      state.slipHoldSec = 0;
     }
-    if (state.drifting && state.lastSlipSign && slipSign !== state.lastSlipSign && state.comboTimeLeft >= 0) {
-      state.multiplier = Math.min(5, state.multiplier + 0.5);
-      state.comboTimeLeft = 1.8;
+    if (state.drifting && state.lastSlipSign && slipSign !== state.lastSlipSign) {
+      // Prevent rapid left-right wiggle exploits: require a sustained drift hold + >=15 deg angle
+      if (state.slipHoldSec >= TRANSITION_COOLDOWN_SEC && slip >= TRANSITION_MIN_SLIP_DEG) {
+        state.multiplier = Math.min(5, state.multiplier + 0.5);
+        state.comboTimeLeft = 1.8;
+        state.slipHoldSec = 0;
+      }
+    } else {
+      state.slipHoldSec += dt;
     }
     state.lastSlipSign = slipSign;
     state.drifting = true;
@@ -78,4 +94,5 @@ function bank(state) {
   state.multiplier = 1;
   state.comboTimeLeft = 0;
   state.lastSlipSign = 0;
+  state.slipHoldSec = 0;
 }

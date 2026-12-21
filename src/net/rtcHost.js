@@ -113,6 +113,7 @@ export function createRtcHost({ onInput, onStatus } = {}) {
         brake: view[2] / 32767,
         handbrake: view[3] / 32767,
         isGyro: view.length >= 5 ? view[4] !== 0 : true,
+        deadzoneDeg: view.length >= 6 && view[5] > 0 ? view[5] / 10 : 2.5,
       });
       status();
     };

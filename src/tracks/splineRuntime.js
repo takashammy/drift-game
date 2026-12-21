@@ -266,9 +266,9 @@ export function createSplineRuntime(rawSamples, options = {}) {
     const lat = p.lateral;
     const absLat = Math.abs(lat);
 
-    if (p.gutterSide !== 0) {
-      const onLeft = p.gutterSide > 0 && lat > hw - 0.06 && lat <= hw + gutterWidth;
-      const onRight = p.gutterSide < 0 && lat < -hw + 0.06 && lat >= -(hw + gutterWidth);
+  if (p.gutterSide !== 0) {
+      const onLeft = p.gutterSide > 0 && lat > hw - 0.35 && lat <= hw + gutterWidth;
+      const onRight = p.gutterSide < 0 && lat < -hw + 0.35 && lat >= -(hw + gutterWidth);
       if (onLeft || onRight) {
         const inward = lat >= 0 ? -1 : 1;
         return {

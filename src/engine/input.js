@@ -41,6 +41,7 @@ export function poll(slot = 1, is2P = false) {
         brake: clamp(state.packet.brake, 0, 1),
         handbrake: clamp(state.packet.handbrake, 0, 1),
         isGyro: state.packet.isGyro !== undefined ? !!state.packet.isGyro : true,
+        deadzoneDeg: state.packet.deadzoneDeg ?? 2.5,
         source: 'PHONE_RTC',
       };
     }

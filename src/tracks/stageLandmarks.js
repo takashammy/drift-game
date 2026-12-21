@@ -144,11 +144,24 @@ export function tagSmallFlora(root) {
   });
 }
 
+const TOUGE_IDS = new Set(['gunsai', 'haruna_downhill', 'irohazaka', 'hakone']);
+
 export function finishStage(built, sharedTex, meta) {
   mergeStaticLandmarks(built.group);
   tagSmallFlora(built.group);
   const start = built.spawns.start;
   const hint = STAGE_WIDTH_HINTS[meta.id] || { halfWidth: 3.8, wallExtra: 1.4, fallbackSurface: 'tarmac' };
+  const isTouge = TOUGE_IDS.has(meta.id);
+  if (isTouge && built.samples?.length) {
+    // Ensure inside apex edges of sharp corners support Initial D gutter-hook physics
+    for (const s of built.samples) {
+      if (s.gutterSide) continue;
+      const k = s.curvature || 0;
+      if (Math.abs(k) > 0.012) {
+        s.gutterSide = k > 0 ? 1 : -1;
+      }
+    }
+  }
   built.stage = {
     id: meta.id,
     name: meta.name,
@@ -164,6 +177,15 @@ export function finishStage(built, sharedTex, meta) {
     fallbackSurface: hint.fallbackSurface,
     keepCustomHeight: true,
   });
+  // Route touge stages through splineRuntime.sampleSurface so gutter zones work consistently
+  if (isTouge && built.splineRuntime) {
+    const legacySurf = built.sampleSurface;
+    built.sampleSurface = (x, z) => {
+      const rt = built.splineRuntime.sampleSurface(x, z);
+      if (rt.surfaceId === 'gutter') return rt;
+      return legacySurf ? legacySurf(x, z) : rt;
+    };
+  }
   built.spawns = {
     start,
     finish: built.spawns.finish,

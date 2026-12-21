@@ -2,7 +2,7 @@ import { CAR_PHYSICS_OVERRIDES, cloneTuning } from '../config/constants.js';
 
 export const GARAGE_KEY = 'rally_touge_garage_v1';
 
-const ENGINE_POWER = [1, 1.08, 1.16, 1.25];
+const ENGINE_POWER = [1, 1.06, 1.12, 1.18];
 const WEIGHT_DROP = [0, 45, 90, 140];
 const BRAKE_GAIN = [1, 1.1, 1.2, 1.3];
 const TIRE_GRIP = [1, 1.05, 1.1, 1.15];

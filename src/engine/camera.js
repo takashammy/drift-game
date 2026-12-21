@@ -87,8 +87,8 @@ export function updateChaseCamera(rig, telemetry, dt) {
   }
 
   const low = rig.mode === 'touge';
-  const dist = (low ? 5.3 : 7.4) + speed * 0.011;
-  const height = (low ? 1.25 : 2.55) + speed * 0.0035;
+  const dist = (low ? 5.3 : 6.8) + speed * 0.011;
+  const height = (low ? 1.25 : 1.58) + speed * 0.0035;
 
   // Continuous velocity-blended drift swing (no boolean isDrifting snap!)
   const vx = telemetry.vel.x || 0;
@@ -117,7 +117,7 @@ export function updateChaseCamera(rig, telemetry, dt) {
 
   const lookDist = low ? 5.2 : 4.8;
   const desiredLookX = pos.x + sinY * lookDist;
-  const desiredLookY = pos.y + (low ? 0.62 : 0.96) + slopeLift * 0.65;
+  const desiredLookY = pos.y + (low ? 0.62 : 0.78) + slopeLift * 0.65;
   const desiredLookZ = pos.z + cosY * lookDist;
 
   if (!rig.initialized) {

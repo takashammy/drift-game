@@ -2,7 +2,8 @@ import { CAR_PHYSICS_OVERRIDES, RENDER_CONFIG, SURFACES } from '../config/consta
 import { computeEffectivePhysics, defaultProfile } from '../garage/garageStore.js';
 
 const GEARS = [3.42, 2.14, 1.55, 1.22, 1.0, 0.84];
-const REVERSE = 3.2;
+const REVERSE = 2.6;
+const MAX_REVERSE_MS = 8.4; // ~30 km/h realistic reverse governor
 const IDLE_RPM = 900;
 const REDLINE = 7500;
 
@@ -22,12 +23,12 @@ const CAR_CALIBRATION = {
   audiQuattroS1: { driveGain: 0.65, finalDriveBase: 3.90, downforceCoef: 0.0028, frontalArea: 2.12, halfW: 0.95, halfL: 2.12 },
   impreza555:    { driveGain: 0.72, finalDriveBase: 3.85, downforceCoef: 0.0016, frontalArea: 2.02, halfW: 0.88, halfL: 2.17 },
   evoVI:         { driveGain: 0.68, finalDriveBase: 3.85, downforceCoef: 0.0018, frontalArea: 2.04, halfW: 0.89, halfL: 2.18 },
-  skylineR32:    { driveGain: 0.92, finalDriveBase: 3.90, downforceCoef: 0.0016, frontalArea: 2.06, halfW: 0.88, halfL: 2.27 },
+  skylineR32:    { driveGain: 0.90, finalDriveBase: 3.65, downforceCoef: 0.0016, frontalArea: 2.06, halfW: 0.88, halfL: 2.27 },
   caymanGT4:     { driveGain: 0.95, finalDriveBase: 3.80, downforceCoef: 0.0024, frontalArea: 1.92, halfW: 0.90, halfL: 2.22 },
-  amgGtTrack:    { driveGain: 0.80, finalDriveBase: 3.55, downforceCoef: 0.0038, frontalArea: 2.08, halfW: 0.96, halfL: 2.29 },
+  amgGtTrack:    { driveGain: 0.56, finalDriveBase: 3.12, downforceCoef: 0.0034, frontalArea: 2.08, halfW: 0.96, halfL: 2.29 },
   rx7FD3S:       { driveGain: 0.86, finalDriveBase: 3.85, downforceCoef: 0.0014, frontalArea: 1.88, halfW: 0.88, halfL: 2.14 },
   ae86Trueno:    { driveGain: 1.05, finalDriveBase: 4.30, downforceCoef: 0.0008, frontalArea: 1.88, halfW: 0.82, halfL: 2.09 },
-  lanciaStratos: { driveGain: 0.72, finalDriveBase: 3.85, downforceCoef: 0.0012, frontalArea: 1.80, halfW: 0.88, halfL: 1.86 },
+  lanciaStratos: { driveGain: 0.72, finalDriveBase: 3.60, downforceCoef: 0.0012, frontalArea: 1.80, halfW: 0.88, halfL: 1.86 },
 };
 
 const SURFACE_PROPS = {
@@ -248,10 +249,8 @@ export function smoothTireForce(slipRad, muLoad, surfaceProps) {
   const absSlip = Math.abs(slipRad);
   if (absSlip < 1e-6) return 0;
   const x = absSlip / Math.max(0.02, peak);
-  // Smooth rise peaking at x = 1.0
   const rise = Math.sin(1.42 * Math.atan(1.38 * x)) / Math.sin(1.42 * Math.atan(1.38));
   const retention = surfaceProps.slideRetention ?? 0.84;
-  // Continuous exponential decay past peak slip toward slideRetention
   const decay = x <= 1.0 ? 1.0 : retention + (1.0 - retention) * Math.exp(-1.15 * (x - 1.0));
   return -Math.sign(slipRad) * clamp(rise, 0, 1.02) * decay * muLoad;
 }
@@ -269,8 +268,9 @@ export function conditionSteering(vehicle, input, fwdSpeed, slipAngle, dt) {
   const driftAssist = clamp(tune.driftAssist ?? 0.35, 0, 1);
 
   if (isGyro) {
-    // Center deadzone +/- 2.5 deg out of +/- 30 deg -> dz = 0.083
-    const dz = 2.5 / 30;
+    // Respect phone deadzone slider (clamped safely to 1.5..6 deg; default 2.5 deg -> 0.083)
+    const dzDeg = clamp(Number(input.deadzoneDeg) || 2.5, 1.5, 6.0);
+    const dz = dzDeg / 30;
     const absRaw = Math.abs(rawSteer);
     let shaped = 0;
     if (absRaw > dz) {
@@ -296,18 +296,19 @@ export function conditionSteering(vehicle, input, fwdSpeed, slipAngle, dt) {
 
   // Give ample counter-steer lock whenever sliding opposite to steering input
   const counterSteering = vehicle.steerFiltered !== 0 && Math.abs(slipAngle) > 0.08
-    && Math.sign(vehicle.steerFiltered) === Math.sign(-slipAngle);
+    && Math.sign(vehicle.steerFiltered) === Math.sign(slipAngle);
   if (counterSteering || vehicle.driftState > 0.25) {
     maxSteerRad += clamp(Math.abs(slipAngle) * 0.72, 0, 0.28);
   }
 
   let steerRad = vehicle.steerFiltered * maxSteerRad;
 
-  // Simulated pneumatic-trail self-aligning counter-steer for phone gyro
-  if (isGyro && !vehicle.airborne && speedAbs > 7.0 && Math.abs(slipAngle) > 0.10) {
-    const pneuTrail = clamp(-slipAngle * 0.22 * Math.max(0.45, driftAssist), -0.16, 0.16);
-    // Notice: slipAngle = atan2(latSpeed, fwdSpeed). If car slides left (+latSpeed),
-    // rear kicks right, nose points right relative to velocity; counter-steer is negative (-yaw).
+  // Simulated pneumatic-trail self-aligning counter-steer for phone gyro.
+  // Note: On a LEFT drift (yawRate > 0), car velocity points RIGHT relative to nose
+  // (latSpeed < 0 => slipAngle < 0). Counter-steering RIGHT requires NEGATIVE steerRad,
+  // so the self-aligning torque term uses +slipAngle (NOT -slipAngle).
+  if (isGyro && !vehicle.airborne && fwdSpeed > 7.0 && Math.abs(slipAngle) > 0.10) {
+    const pneuTrail = clamp(slipAngle * 0.22 * Math.max(0.45, driftAssist), -0.16, 0.16);
     steerRad += pneuTrail;
   }
 
@@ -337,13 +338,11 @@ export function solveOBBWallCollision(vehicle, track, dt) {
     [-hl, -hw], // RR
   ];
 
-  // Use track's continuous barrier probe if available
   const queryWall = typeof track.sampleBarrier === 'function'
     ? (wx, wz) => track.sampleBarrier(wx, wz)
     : null;
 
   if (!queryWall) {
-    // Fallback to track.collideBounds for legacy tracks
     const hit = track.collideBounds ? track.collideBounds(vehicle.pos, vehicle.vel) : { hit: false, impulse: 0 };
     return {
       hit: !!hit.hit,
@@ -368,7 +367,7 @@ export function solveOBBWallCollision(vehicle, track, dt) {
   for (let i = 0; i < 4; i++) {
     const [fl, side] = corners[i];
     const rx = fx * fl + lx * side;
-    const rz = fz_of(fx, fy) * fl + lz * side;
+    const rz = fy * fl + lz * side;
     const wx = vehicle.pos.x + rx;
     const wz = vehicle.pos.z + rz;
     const b = queryWall(wx, wz);
@@ -388,8 +387,7 @@ export function solveOBBWallCollision(vehicle, track, dt) {
     return { hit: false, impulse: 0, scraping: false, nx: 0, nz: 0, contactX: 0, contactZ: 0 };
   }
 
-  // Normalize inward normal (pointing from wall INTO track center)
-  let nLen = Math.hypot(nxSum, nzSum);
+  const nLen = Math.hypot(nxSum, nzSum);
   const nx = nLen > 1e-6 ? nxSum / nLen : 0;
   const nz = nLen > 1e-6 ? nzSum / nLen : 1;
 
@@ -402,13 +400,10 @@ export function solveOBBWallCollision(vehicle, track, dt) {
   const contactX = cxSum / wSum + nx * maxPen;
   const contactZ = czSum / wSum + nz * maxPen;
 
-  // Tangent vector along wall
   const tx = -nz;
   const tz = nx;
 
-  // Contact point velocity: v_c = v + omega x r (in XZ plane, omega around +Y: (-rz, rx) * -yawRate? Check!)
-  // Right-hand rule: yaw=0 -> forward=(0,0,1), left=(1,0,0).
-  // Rotating forward by +dyaw moves +Z toward +X (left), so d(x)/dt = +yawRate*z, d(z)/dt = -yawRate*x.
+  // Contact point velocity: v_c = v + omega x r (in XZ plane, +yawRate rotates +Z toward +X)
   const vcx = vehicle.vel.x + vehicle.yawRate * rz;
   const vcz = vehicle.vel.z - vehicle.yawRate * rx;
 
@@ -417,8 +412,6 @@ export function solveOBBWallCollision(vehicle, track, dt) {
 
   const mass = spec.massKg || 1230;
   const izz = spec.yawInertia || 2100;
-  // Cross product r x n contributing to yaw torque:
-  // torque = (r.z * F.x - r.x * F.z) -> effective lever arm rn = rz * nx - rx * nz
   const rn = rz * nx - rx * nz;
   const rFwdProj = rx * fx + rz * fy;
   const impactSpeed = Math.max(0, -vn);
@@ -426,8 +419,8 @@ export function solveOBBWallCollision(vehicle, track, dt) {
 
   let impulse = 0;
   if (vn < 0) {
-    const e = impactSpeed < 1.2 ? 0.0 : clamp(0.10 + (impactSpeed / 28) * 0.08, 0.10, 0.18);
-    const angularScale = isRearGentleTap ? 0.42 : 1.0;
+    const e = impactSpeed < 1.2 ? 0.0 : clamp(0.11 + (impactSpeed / 26) * 0.07, 0.11, 0.18);
+    const angularScale = isRearGentleTap ? 0.42 : 0.92;
     const denom = (1 / mass) + (angularScale * rn * rn) / izz;
     const jn = -(1 + e) * vn / denom;
 
@@ -436,44 +429,55 @@ export function solveOBBWallCollision(vehicle, track, dt) {
     vehicle.yawRate += ((angularScale * rn * jn) / izz);
 
     // Coulomb impact friction (smooth steel guardrail slide, softened on rear drift taps)
-    const mu = isRearGentleTap ? 0.07 : clamp(0.06 + (impactSpeed / 90) * 0.05, 0.06, 0.11);
+    const mu = isRearGentleTap ? 0.07 : clamp(0.06 + (impactSpeed / 120) * 0.03, 0.06, 0.09);
     const jt = clamp(-mass * vt * 0.28, -mu * jn, mu * jn);
     const rt = rz * tx - rx * tz;
     vehicle.vel.x += (jt * tx) / mass;
     vehicle.vel.z += (jt * tz) / mass;
     vehicle.yawRate += (rt * jt * (isRearGentleTap ? 0.20 : 0.35)) / izz;
 
-    impulse = jn / mass; // m/s delta-v metric
+    impulse = jn / mass;
   }
 
   // dt-independent continuous scrape drag along the wall
   const speedT = Math.abs(vehicle.vel.x * tx + vehicle.vel.z * tz);
   const scraping = speedT > 1.2 && impulse < 2.0;
   if (scraping && dt > 0) {
-    const scrapeAccel = 3.8 + 0.09 * speedT;
+    const scrapeAccel = 4.1 + 0.09 * speedT;
     const drop = Math.min(speedT, scrapeAccel * dt);
     const sSign = Math.sign(vehicle.vel.x * tx + vehicle.vel.z * tz) || 1;
     vehicle.vel.x -= tx * sSign * drop;
     vehicle.vel.z -= tz * sSign * drop;
   }
 
-  // Clean steer-away peel-off: only align nose with wall tangent if angled INTO wall
-  // AND player is NOT steering away from the guardrail.
-  const fwdIntoWall = -(fx * nx + fy * nz); // >0 means nose points INTO wall
-  if (fwdIntoWall > 0.04 && dt > 0) {
-    const desiredSign = Math.sign(vehicle.vel.x * tx + vehicle.vel.z * tz) || 1;
-    const wallYaw = Math.atan2(tx * desiredSign, tz * desiredSign);
-    const yawErr = wrapAngle(wallYaw - vehicle.yaw);
-    // If steerFiltered rotates the car in the direction of wallYaw (away from wall), let driver peel off
-    const steeringAway = vehicle.steerFiltered * Math.sign(yawErr) > 0.10;
-    if (!steeringAway) {
+  // Determine whether the driver is actively steering away from the wall
+  const wallOnLeft = (lx * nx + lz * nz) < 0; // inward normal points RIGHT (-lx) => wall is on LEFT (+lx)
+  const steeringAway = (wallOnLeft && vehicle.steerFiltered < -0.10)
+    || (!wallOnLeft && vehicle.steerFiltered > 0.10);
+
+  // Clean steer-away peel-off: assist separating cleanly without wall stickiness
+  if (steeringAway && dt > 0) {
+    const vIn = vehicle.vel.x * nx + vehicle.vel.z * nz;
+    if (vIn < 1.2) {
+      const peelAccel = 6.5 * Math.abs(vehicle.steerFiltered);
+      vehicle.vel.x += nx * peelAccel * dt;
+      vehicle.vel.z += nz * peelAccel * dt;
+    }
+  } else {
+    // Only align nose with wall tangent if angled INTO wall AND not steering away
+    const fwdIntoWall = -(fx * nx + fy * nz);
+    if (fwdIntoWall > 0.04 && dt > 0) {
+      const desiredSign = Math.sign(vehicle.vel.x * tx + vehicle.vel.z * tz) || 1;
+      const wallYaw = Math.atan2(tx * desiredSign, tz * desiredSign);
+      const yawErr = wrapAngle(wallYaw - vehicle.yaw);
       const alignRate = isRearGentleTap ? 5.2 : impactSpeed > 6.0 ? 7.5 : 3.2;
-      vehicle.yawRate = lerp(vehicle.yawRate, clamp(yawErr * alignRate, -2.4, 2.4), clamp(dt * 12, 0, 1));
+      vehicle.yawRate = lerp(vehicle.yawRate, clamp(yawErr * alignRate, -1.75, 1.75), clamp(dt * 12, 0, 1));
     }
   }
 
-  // Clamp excessive post-impact spin
-  vehicle.yawRate = clamp(vehicle.yawRate, -2.4, 2.4);
+  // Keep glancing impacts calm so cars don't snap-spin at 2.4 rad/s
+  const maxImpactYaw = impactSpeed < 8.0 ? 1.65 : 2.15;
+  vehicle.yawRate = clamp(vehicle.yawRate, -maxImpactYaw, maxImpactYaw);
 
   return {
     hit: true,
@@ -484,10 +488,6 @@ export function solveOBBWallCollision(vehicle, track, dt) {
     contactX,
     contactZ,
   };
-}
-
-function fz_of(_fx, fy) {
-  return fy;
 }
 
 function sampleTrackGround(track, x, z) {
@@ -518,7 +518,8 @@ export function stepPhysics(vehicle, input, track, dt = 1 / RENDER_CONFIG.physic
   const tune = vehicle.tuning;
   const mass = spec.massKg || 1230;
   const izz = spec.yawInertia || 2100;
-  const halfWB = (spec.wheelbase || 2.5) * 0.5;
+  const wheelbase = spec.wheelbase || 2.5;
+  const halfWB = wheelbase * 0.5;
   const safeDt = Math.max(0, dt);
 
   const surfInfo = track.sampleSurface ? track.sampleSurface(vehicle.pos.x, vehicle.pos.z) : { surfaceId: 'tarmac' };
@@ -552,17 +553,29 @@ export function stepPhysics(vehicle, input, track, dt = 1 / RENDER_CONFIG.physic
   }
   vehicle.prevThrottle = throttle;
 
-  // If dt === 0, emit snapshot without mutating state
   if (safeDt <= 1e-6) {
     return telemetry(vehicle, safeInput, surfInfo, fwdSpeed, latSpeed, slipAngle, horizSpeed);
   }
 
-  // 3. Handbrake-gated drift state equilibrium [0, 1]
+  // 3. Handbrake-gated drift state equilibrium [0, 1] + distinct FR/MR/AWD feel
+  const isAWD = spec.drivetrain === 'AWD';
+  const isMR = spec.drivetrain === 'MR';
+  const isFR = !isAWD && !isMR; // FR or FMR
   const absSlipDeg = Math.abs(radToDeg(slipAngle));
+  const reversing = vehicle.gear === 'R' && fwdSpeed < -0.15;
+
+  // Subtle power-on drift trigger for FR/FMR (and lively MR) when on full throttle + steering!
+  const powerOverActive = !reversing && !vehicle.airborne && throttle > 0.70
+    && Math.abs(vehicle.steerFiltered) > 0.35 && horizSpeed > 9.0 && horizSpeed < 34.0;
+
   if (handbrake > 0.15 && horizSpeed > 4.0) {
     vehicle.driftState = Math.min(1, vehicle.driftState + 4.8 * safeDt);
   } else if (throttle > 0.25 && absSlipDeg > 8.0 && horizSpeed > 5.0) {
-    vehicle.driftState = clamp(vehicle.driftState + 1.4 * safeDt, 0.25, 1.0);
+    vehicle.driftState = clamp(vehicle.driftState + 1.5 * safeDt, 0.25, 1.0);
+  } else if (powerOverActive && isFR) {
+    vehicle.driftState = Math.min(0.72, vehicle.driftState + 1.6 * safeDt);
+  } else if (powerOverActive && isMR) {
+    vehicle.driftState = Math.min(0.42, vehicle.driftState + 0.9 * safeDt);
   } else if (throttle <= 0.15) {
     vehicle.driftState = Math.max(0, vehicle.driftState - 5.2 * safeDt);
   } else {
@@ -570,20 +583,17 @@ export function stepPhysics(vehicle, input, track, dt = 1 / RENDER_CONFIG.physic
   }
 
   // 4. Separate horizontal normal load (true g = 9.81 + modest aero downforce)
-  const downforceN = mass * G_HORIZ * ((spec.downforceCoef || 0.5) * 0.045) * (fwdSpeed * fwdSpeed);
+  const downforceN = mass * G_HORIZ * ((spec.downforceCoef || 0.0016) * 0.045) * (fwdSpeed * fwdSpeed);
   const totalNormalN = mass * G_HORIZ + downforceN;
   const loadShift = clamp(brake * 0.14 - throttle * 0.06 + handbrake * 0.08, -0.06, 0.20);
   const fzFront = totalNormalN * (0.50 + loadShift);
   const fzRear = totalNormalN * (0.50 - loadShift);
 
   const gripScale = spec.gripScale || 1.0;
-  const isAWD = spec.drivetrain === 'AWD';
-  const isMR = spec.drivetrain === 'MR';
-  const isFR = !isAWD && !isMR; // FR or FMR
   const rearBias = isAWD ? clamp(tune.centerDiffRearBias ?? spec.centerDiffRearBias ?? 0.55, 0.35, 0.85) : 1.0;
   const driftAssist = clamp(tune.driftAssist ?? 0.35, 0, 1);
 
-  // 5. Drivetrain force (with Forza auto-clutch handbrake disengagement)
+  // 5. Drivetrain force (with Forza auto-clutch handbrake disengagement + soft rev limiter)
   const rawDriveForce = computeDriveForce(vehicle, throttle, brake, fwdSpeed);
   const hbClutch = 1 - handbrake * 0.92;
   const awdLaunchBonus = isAWD && Math.abs(fwdSpeed) < 16 ? 1.12 : 1.0;
@@ -604,18 +614,21 @@ export function stepPhysics(vehicle, input, track, dt = 1 / RENDER_CONFIG.physic
     ? 0.34 * (spec.handbrakeForceN || 7800) * handbrake * Math.sign(fwdSpeed)
     : 0;
 
-  // Front & rear lateral tire grip (calm normal driving; controlled Kamm-circle slide while drifting)
+  // Front & rear lateral tire grip (distinct FR / MR / AWD personality!)
   const looseSurf = surfId === 'gravel' || surfId === 'snow';
-  const kammRear = isFR ? (looseSurf ? 0.36 : 0.48) : isMR ? 0.45 : 0.43;
+  const kammRear = isFR
+    ? (looseSurf ? 0.35 : 0.42)
+    : isMR
+      ? 0.45
+      : (looseSurf ? 0.41 : 0.47);
   const rearDriftFactor = lerp(
     1.0,
-    Math.min(handbrake > 0.15 ? 0.54 : 1.0, kammRear + (1 - throttle) * 0.25),
+    Math.min(handbrake > 0.15 ? 0.52 : 1.0, kammRear + (1 - throttle) * 0.25),
     vehicle.driftState,
   );
-  const rearGripMult = handbrake > 0.15 ? Math.min(rearDriftFactor, 0.54) : rearDriftFactor;
-  const frontGripMult = isMR ? 1.05 : isAWD ? 1.03 : 1.02;
+  const rearGripMult = handbrake > 0.15 ? Math.min(rearDriftFactor, 0.52) : rearDriftFactor;
+  const frontGripMult = isMR ? 1.06 : isAWD ? 1.03 : 1.04;
 
-  // Slip angles in vehicle frame (use soft min speed floor to avoid low-speed singularity)
   const vxDenom = Math.max(2.6, Math.abs(fwdSpeed));
   const slipFront = Math.atan2(latSpeed + vehicle.yawRate * halfWB, vxDenom) - steerRad;
   const slipRear = Math.atan2(latSpeed - vehicle.yawRate * halfWB, vxDenom);
@@ -631,23 +644,46 @@ export function stepPhysics(vehicle, input, track, dt = 1 / RENDER_CONFIG.physic
     const muFront = muBase * frontGripMult * fzFront;
     const muRear = muBase * rearGripMult * fzRear;
 
-    fyFront = smoothTireForce(slipFront, muFront, surfProps);
-    fyRear = smoothTireForce(slipRear, muRear, surfProps);
+    if (reversing) {
+      // Textbook kinematic Ackermann steering while backing up:
+      // steering LEFT (+steerRad) while moving backward (fwdSpeed < 0) swings rear LEFT,
+      // rotating nose RIGHT (negative yawRate)!
+      const revTargetYawRate = (fwdSpeed / wheelbase) * Math.tan(steerRad);
+      const revAlpha = 1 - Math.exp(-9.0 * safeDt);
+      vehicle.yawRate = lerp(vehicle.yawRate, clamp(revTargetYawRate, -1.65, 1.65), revAlpha);
+      // Damp lateral slide smoothly during reversing
+      const dampLat = Math.exp(-8.0 * safeDt);
+      const nextLat = latSpeed * dampLat;
+      const dLat = nextLat - latSpeed;
+      fxWorld += lx * (dLat / safeDt) * mass;
+      fzWorld += lz * (dLat / safeDt) * mass;
+    } else {
+      fyFront = smoothTireForce(slipFront, muFront, surfProps);
+      fyRear = smoothTireForce(slipRear, muRear, surfProps);
 
-    // Low-speed fade so parked cars settle smoothly
-    const lowSpeedFade = clamp(horizSpeed / 1.4, 0, 1);
-    fyFront *= lowSpeedFade;
-    fyRear *= lowSpeedFade;
+      const lowSpeedFade = clamp(horizSpeed / 1.4, 0, 1);
+      fyFront *= lowSpeedFade;
+      fyRear *= lowSpeedFade;
+
+      fxWorld += lx * (fyFront + fyRear);
+      fzWorld += lz * (fyFront + fyRear);
+      yawTorque += fyFront * halfWB - fyRear * halfWB;
+
+      // Subtle authentic throttle oversteer kick on FR/FMR cars when pushing hard in corners
+      if (powerOverActive && isFR && handbrake < 0.1) {
+        const kick = Math.sin(steerRad) * (driveForce / mass) * 0.42;
+        yawTorque += kick * izz * 0.28;
+      }
+    }
 
     // World-space drive vector: AWD splits front pull along steered front wheels!
-    if (isAWD && driveForce > 0) {
+    if (isAWD && driveForce > 0 && !reversing) {
       const frontSplit = 1 - rearBias;
       const fDriveFront = driveForce * frontSplit;
       const fDriveRear = driveForce * rearBias;
       const fWheelYaw = vehicle.yaw + steerRad;
       fxWorld += Math.sin(fWheelYaw) * fDriveFront + fx * fDriveRear;
       fzWorld += Math.cos(fWheelYaw) * fDriveFront + fz * fDriveRear;
-      // Front wheel pull torque helps drag AWD cars cleanly out of gravel/snow slides
       const frontLatPull = fDriveFront * Math.sin(steerRad);
       yawTorque += frontLatPull * halfWB * 0.45;
     } else {
@@ -660,17 +696,6 @@ export function stepPhysics(vehicle, input, track, dt = 1 / RENDER_CONFIG.physic
     fxWorld += fx * longResist;
     fzWorld += fz * longResist;
 
-    // World-space lateral tire forces along vehicle left vector (lx, lz)
-    const fyFrontWorldX = lx * fyFront;
-    const fyFrontWorldZ = lz * fyFront;
-    const fyRearWorldX = lx * fyRear;
-    const fyRearWorldZ = lz * fyRear;
-    fxWorld += fyFrontWorldX + fyRearWorldX;
-    fzWorld += fyFrontWorldZ + fyRearWorldZ;
-
-    // Yaw torque from front & rear lateral tire forces
-    yawTorque += fyFront * halfWB - fyRear * halfWB;
-
     // Road slope & banked corner gravity (0.65x lateral banking assist)
     const gravSlopeX = -ground.nx * mass * G_HORIZ;
     const gravSlopeZ = -ground.nz * mass * G_HORIZ;
@@ -681,8 +706,7 @@ export function stepPhysics(vehicle, input, track, dt = 1 / RENDER_CONFIG.physic
 
     // 7. Passive Initial D Gutter-Hook (bounded outward resistance, never pulls into wall)
     const gutterSide = surfInfo.gutterSide || (surfId === 'gutter' ? Math.sign(-(surfInfo.gutterDirX || 0) * lx - (surfInfo.gutterDirZ || 0) * lz) : 0);
-    if (surfId === 'gutter' && horizSpeed * 3.6 > 28 && vehicle.steerFiltered * gutterSide >= -0.12) {
-      // Outward normal points OPPOSITE to inward gutterDir
+    if (!reversing && surfId === 'gutter' && horizSpeed * 3.6 > 28 && vehicle.steerFiltered * gutterSide >= -0.12) {
       const inX = surfInfo.gutterDirX || 0;
       const inZ = surfInfo.gutterDirZ || 0;
       const inLen = Math.hypot(inX, inZ);
@@ -691,10 +715,7 @@ export function stepPhysics(vehicle, input, track, dt = 1 / RENDER_CONFIG.physic
         const nzIn = inZ / inLen;
         const vOutward = -(vehicle.vel.x * nxIn + vehicle.vel.z * nzIn);
         let hookAccel = 0;
-        if (vOutward > 0) {
-          hookAccel += clamp(vOutward * 4.5, 0, 5.4);
-        }
-        // Gentle <= 1.6 m/s^2 apex hold while steering into corner
+        if (vOutward > 0) hookAccel += clamp(vOutward * 4.5, 0, 5.4);
         if (vehicle.steerFiltered * gutterSide > 0.12) {
           hookAccel += Math.min(1.6, 0.8 + Math.abs(vehicle.steerFiltered) * 0.8);
         }
@@ -715,54 +736,58 @@ export function stepPhysics(vehicle, input, track, dt = 1 / RENDER_CONFIG.physic
     vehicle.vel.x += (fxWorld / mass) * safeDt;
     vehicle.vel.z += (fzWorld / mass) * safeDt;
 
-    // Gentle low-speed stop settle
+    // Smooth reverse speed governor (~30 km/h cap)
+    if (vehicle.gear === 'R') {
+      const revSpd = -(vehicle.vel.x * fx + vehicle.vel.z * fz);
+      if (revSpd > MAX_REVERSE_MS) {
+        const excess = revSpd - MAX_REVERSE_MS;
+        vehicle.vel.x += fx * excess;
+        vehicle.vel.z += fz * excess;
+      }
+    }
+
     if (throttle < 0.05 && brake > 0.05 && horizSpeed < 0.65 && vehicle.gear !== 'R') {
       vehicle.vel.x *= Math.exp(-8 * safeDt);
       vehicle.vel.z *= Math.exp(-8 * safeDt);
     }
 
-    // Yaw rate integration + hydraulic yaw damping & progressive spin-out safety net
-    vehicle.yawRate += (yawTorque / izz) * safeDt;
+    if (!reversing) {
+      vehicle.yawRate += (yawTorque / izz) * safeDt;
 
-    const maxSlipCapDeg = isFR ? 34 : isMR ? 31 : 29;
-    const activeSlipRad = Math.atan2(
-      vehicle.vel.x * lx + vehicle.vel.z * lz,
-      Math.max(1.8, Math.abs(vehicle.vel.x * fx + vehicle.vel.z * fz)),
-    );
-    const activeSlipDeg = Math.abs(radToDeg(activeSlipRad));
-    if (vehicle.driftState > 0.1 || activeSlipDeg > maxSlipCapDeg * 0.72) {
-      const overDeg = Math.max(0, activeSlipDeg - maxSlipCapDeg * 0.75);
-      if (overDeg > 0) {
-        // Note: on a LEFT turn (yawRate > 0), car slides RIGHT (activeSlipRad < 0).
-        // Restoring torque to reduce slip must be negative = +Math.sign(activeSlipRad).
-        const restore = overDeg * (0.14 + driftAssist * 0.16);
-        vehicle.yawRate += Math.sign(activeSlipRad) * restore * safeDt * 7.5;
-        // Trim excess sideways slide speed smoothly when past cap
-        if (activeSlipDeg > maxSlipCapDeg) {
-          const latV = vehicle.vel.x * lx + vehicle.vel.z * lz;
-          const trim = clamp((activeSlipDeg - maxSlipCapDeg) * 0.35 * safeDt, 0, 0.25);
-          vehicle.vel.x -= lx * latV * trim;
-          vehicle.vel.z -= lz * latV * trim;
+      // Distinct drift slip caps: juicy FR/FMR touge angles, crisp MR, planted AWD
+      const maxSlipCapDeg = isFR ? 36 : isMR ? 33 : 29;
+      const activeSlipRad = Math.atan2(
+        vehicle.vel.x * lx + vehicle.vel.z * lz,
+        Math.max(1.8, Math.abs(vehicle.vel.x * fx + vehicle.vel.z * fz)),
+      );
+      const activeSlipDeg = Math.abs(radToDeg(activeSlipRad));
+      if (vehicle.driftState > 0.1 || activeSlipDeg > maxSlipCapDeg * 0.72) {
+        const overDeg = Math.max(0, activeSlipDeg - maxSlipCapDeg * 0.75);
+        if (overDeg > 0) {
+          const restore = overDeg * (0.16 + driftAssist * 0.18);
+          vehicle.yawRate += Math.sign(activeSlipRad) * restore * safeDt * 7.8;
+          if (activeSlipDeg > maxSlipCapDeg) {
+            const latV = vehicle.vel.x * lx + vehicle.vel.z * lz;
+            const trim = clamp((activeSlipDeg - maxSlipCapDeg) * 0.42 * safeDt, 0, 0.28);
+            vehicle.vel.x -= lx * latV * trim;
+            vehicle.vel.z -= lz * latV * trim;
+          }
         }
       }
+
+      if (Math.abs(vehicle.steerFiltered) < 0.12 && horizSpeed > 4.0) {
+        const centerDamp = (2.6 + driftAssist * 2.2) * safeDt;
+        vehicle.yawRate *= Math.max(0, 1 - centerDamp);
+      }
+
+      const yawDampRate = lerp(0.45, 2.35, vehicle.driftState);
+      vehicle.yawRate *= Math.exp(-yawDampRate * safeDt);
+
+      const maxYawRate = lerp(2.10, 1.85, Math.min(1, vehicle.driftState * 1.4));
+      vehicle.yawRate = clamp(vehicle.yawRate, -maxYawRate, maxYawRate);
     }
-
-    // Straight-line centering damping ONLY when steering is centered
-    if (Math.abs(vehicle.steerFiltered) < 0.12 && horizSpeed > 4.0) {
-      const centerDamp = (2.6 + driftAssist * 2.2) * safeDt;
-      vehicle.yawRate *= Math.max(0, 1 - centerDamp);
-    }
-
-    // Hydraulic yaw damping (smoothly scales from normal 0.45/s -> drifting 2.35/s)
-    const yawDampRate = lerp(0.45, 2.35, vehicle.driftState);
-    vehicle.yawRate *= Math.exp(-yawDampRate * safeDt);
-
-    // Yaw-rate cap (2.6 rad/s normal -> 1.95 rad/s drifting; tighter once sliding fast)
-    const maxYawRate = lerp(2.10, 1.85, Math.min(1, vehicle.driftState * 1.4));
-    vehicle.yawRate = clamp(vehicle.yawRate, -maxYawRate, maxYawRate);
     vehicle.yaw = wrapAngle(vehicle.yaw + vehicle.yawRate * safeDt);
   } else {
-    // Airborne: only aero drag & gentle angular damping
     const airDrag = Math.exp(-0.08 * safeDt);
     vehicle.vel.x *= airDrag;
     vehicle.vel.z *= airDrag;
@@ -793,18 +818,18 @@ export function stepPhysics(vehicle, input, track, dt = 1 / RENDER_CONFIG.physic
     : 0;
 
   if (!vehicle.airborne) {
-    // On ground: follow terrain smoothly; check natural separation at crests/ramps
-    const drop = vehicle.pos.y - nextG.y;
     const prevSlopeVy = typeof ground.velYAlongVelocity === 'function'
       ? ground.velYAlongVelocity(vehicle.vel.x, vehicle.vel.z)
       : 0;
+    const ballisticY = vehicle.pos.y + Math.max(0, prevSlopeVy) * safeDt - G_JUMP * safeDt * safeDt;
+    const drop = ballisticY - nextG.y;
+    const crestLaunch = prevSlopeVy > 1.8 && (prevSlopeVy - slopeVelY) > 2.5;
 
     if (hit.hit) {
-      // Side crashes NEVER launch the car into the air
       vehicle.vel.y = Math.min(0, slopeVelY);
       vehicle.pos.y = nextG.y;
-    } else if (drop > 0.08 && horizSpeed > 10.0) {
-      // Ballistic launch from ramp lip / blind crest using analytical tangent velocity
+    } else if ((crestLaunch || drop > 0.14) && horizSpeed > 11.0) {
+      // Launch cleanly at crest takeoff velocity; 0.14m drop guard prevents bumpy-road micro-hops
       vehicle.airborne = true;
       vehicle.airTimeSec = 0;
       vehicle.airLaunchX = vehicle.pos.x;
@@ -817,7 +842,6 @@ export function stepPhysics(vehicle, input, track, dt = 1 / RENDER_CONFIG.physic
       vehicle.vel.y = slopeVelY;
     }
   } else {
-    // Airborne ballistic arc with tuned racing gravity gJump = 14.5 m/s^2
     vehicle.airTimeSec += safeDt;
     vehicle.vel.y -= G_JUMP * safeDt;
     vehicle.pos.y += vehicle.vel.y * safeDt;
@@ -831,7 +855,6 @@ export function stepPhysics(vehicle, input, track, dt = 1 / RENDER_CONFIG.physic
         vehicle.lastJumpAirSec = vehicle.airTimeSec;
         vehicle.lastJumpDistM = Math.hypot(vehicle.pos.x - vehicle.airLaunchX, vehicle.pos.z - vehicle.airLaunchZ);
       }
-      // Compress critically-damped visual suspension on touchdown
       vehicle.suspVel -= Math.min(3.5, impactVy * 0.28);
       vehicle.airTimeSec = 0;
     }
@@ -846,7 +869,6 @@ export function stepPhysics(vehicle, input, track, dt = 1 / RENDER_CONFIG.physic
   vehicle.suspVel += (-k * vehicle.suspCompress - c * vehicle.suspVel) * safeDt;
   vehicle.suspCompress = clamp(vehicle.suspCompress + vehicle.suspVel * safeDt, -0.18, 0.14);
 
-  // Visual pitch & roll (including ballistic arc pitch in air)
   const latG = !vehicle.airborne ? ((fyFront + fyRear) / mass) / G_HORIZ : 0;
   vehicle.lastLatG = latG;
   const targetPitch = vehicle.airborne
@@ -860,8 +882,7 @@ export function stepPhysics(vehicle, input, track, dt = 1 / RENDER_CONFIG.physic
   vehicle.pitch = lerp(vehicle.pitch, targetPitch, bodyAlpha);
   vehicle.roll = lerp(vehicle.roll, targetRoll, bodyAlpha);
 
-  // Track ground surface orientation for camera & chassis alignment
-  const groundPitchTarget = Math.atan2(-ground.ny === 0 ? 0 : (fx * ground.nx + fz * ground.nz), Math.max(0.2, ground.ny));
+  const groundPitchTarget = Math.atan2(fx * ground.nx + fz * ground.nz, Math.max(0.2, ground.ny));
   const groundRollTarget = Math.atan2(-(lx * ground.nx + lz * ground.nz), Math.max(0.2, ground.ny));
   vehicle.groundPitch = lerp(vehicle.groundPitch, clamp(groundPitchTarget, -0.38, 0.38), bodyAlpha);
   vehicle.groundRoll = lerp(vehicle.groundRoll, clamp(groundRollTarget, -0.32, 0.32), bodyAlpha);
@@ -881,21 +902,28 @@ function computeDriveForce(vehicle, throttle, brake, fwdSpeed) {
   const wheelOmega = (fwdSpeed / Math.max(0.18, spec.wheelRadius || 0.32)) * gearRatio * finalDrive;
   const redline = spec.redlineRpm || REDLINE;
 
-  // Clutch-slip launch RPM in 1st gear so launches feel snappy off the line
   const wheelRpm = Math.abs(wheelOmega) * 9.5493;
   const launchRpm = vehicle.gear === 1 && Math.abs(fwdSpeed) < 12 ? IDLE_RPM + throttle * 3400 : IDLE_RPM;
   const targetRpm = clamp(Math.max(launchRpm, wheelRpm + IDLE_RPM * 0.35), IDLE_RPM, redline);
   vehicle.rpm = lerp(vehicle.rpm, targetRpm, 0.32);
 
-  // Broad, punchy simcade torque curve
+  // Soft rev-limiter taper prevents bouncing hard at redline in top gear
+  const limiter = vehicle.rpm >= redline - 180
+    ? clamp((redline - vehicle.rpm) / 180, 0.15, 1.0)
+    : 1.0;
+
   const peakRpm = spec.drivetrain === 'MR' ? 6200 : spec.drivetrain === 'AWD' ? 4600 : 5600;
   const torqueBand = 1 - Math.abs(vehicle.rpm - peakRpm) / (redline * 1.45);
   const effTorque = (spec.torqueNm || 320) * clamp(torqueBand, 0.68, 1.08);
-  const driveEff = 0.88 * (spec.driveGain || 1.1);
+  const driveEff = 0.88 * (spec.driveGain || 1.1) * limiter;
   const wheelForce = (effTorque * Math.abs(gearRatio) * finalDrive * driveEff) / Math.max(0.18, spec.wheelRadius || 0.32);
 
   if (vehicle.gear === 'R') {
-    return brake > 0.1 && fwdSpeed < 1.2 ? -wheelForce * brake * 0.45 : 0;
+    if (brake <= 0.1 || fwdSpeed >= 1.2) return 0;
+    // Taper reverse force cleanly to zero as car approaches MAX_REVERSE_MS (~30 km/h)
+    const revSpeed = Math.max(0, -fwdSpeed);
+    const gov = clamp(1 - revSpeed / MAX_REVERSE_MS, 0, 1);
+    return -wheelForce * brake * 0.45 * gov;
   }
   return wheelForce * throttle;
 }

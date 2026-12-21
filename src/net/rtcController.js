@@ -8,7 +8,7 @@ const state = {
   throttle: 0,
   brake: 0,
   handbrake: 0,
-  deadzone: 4,
+  deadzone: 2.5,
   neutral: 0,
   angle: 0,
   beta: 0,
@@ -166,12 +166,13 @@ function bindChannel(channel) {
 
 function sendPacket() {
   if (state.channel?.readyState !== 'open') return;
-  const packet = new Int16Array(5);
+  const packet = new Int16Array(6);
   packet[0] = Math.round(clamp(state.steer, -1, 1) * 32767);
   packet[1] = Math.round(clamp(state.throttle, 0, 1) * 32767);
   packet[2] = Math.round(clamp(state.brake, 0, 1) * 32767);
   packet[3] = Math.round(clamp(state.handbrake, 0, 1) * 32767);
   packet[4] = 1; // isGyro = true -> enables host One-Euro filter & pneumatic-trail counter-steer
+  packet[5] = Math.round(clamp(state.deadzone, 1.5, 6.0) * 10);
   state.channel.send(packet.buffer);
 }
 
@@ -179,9 +180,9 @@ function renderTelemetry(packet) {
   document.getElementById('gear').textContent = String(packet.gear ?? 'N');
   document.getElementById('speed').textContent = `${Math.round(packet.speedKmh || 0)} km/h`;
   const rpm = packet.rpm || 0;
-  const maxRpm = packet.maxRpm || 8200;
+  const maxRpm = packet.maxRpm || 7500;
   document.getElementById('rpm-fill').style.width = `${Math.min(100, (rpm / maxRpm) * 100)}%`;
-  document.getElementById('shift-flash').classList.toggle('on', rpm >= 7500);
+  document.getElementById('shift-flash').classList.toggle('on', rpm >= maxRpm * 0.90);
   document.getElementById('drift').textContent = `drift ${Math.round(packet.slipDeg || 0)}°`;
   document.getElementById('surface').textContent = packet.surfaceId || 'tarmac';
   document.getElementById('gutter').classList.toggle('on', !!packet.gutterHooked);

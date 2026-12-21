@@ -335,9 +335,20 @@ function loop() {
 
   accumulator += dt;
   const step = 1 / RENDER_CONFIG.physicsHz;
+  for (const player of live) {
+    player.frameShift = false;
+    player.frameGutter = false;
+    player.frameWallMax = 0;
+    player.frameLanded = false;
+  }
   while (accumulator >= step) {
     for (const player of live) {
+      const prevAir = !!player.telemetry?.airborne;
       player.telemetry = stepPhysics(player.vehicle, player.input, track, step);
+      if (player.telemetry.justShifted) player.frameShift = true;
+      if (player.telemetry.gutterHooked) player.frameGutter = true;
+      if (player.telemetry.wallHitImpulse > player.frameWallMax) player.frameWallMax = player.telemetry.wallHitImpulse;
+      if (prevAir && !player.telemetry.airborne) player.frameLanded = true;
     }
     accumulator -= step;
   }
@@ -423,7 +434,10 @@ function handleHotkeys() {
   }
   if (consumeKey('KeyH')) document.getElementById('debug-hud').classList.toggle('visible');
   if (consumeKey('KeyC')) {
-    for (const player of activePlayers()) cycleCameraMode(player.cameraController);
+    let nextMode = 'rally';
+    for (const player of activePlayers()) nextMode = cycleCameraMode(player.cameraController);
+    const camBtn = document.getElementById('camera-toggle');
+    if (camBtn) camBtn.textContent = `Cam: ${nextMode[0].toUpperCase()}${nextMode.slice(1)}`;
   }
   if (consumeKey('KeyL')) {
     for (const player of activePlayers()) {
@@ -889,9 +903,10 @@ function updatePlayerJuice(player, dt) {
   if (lifted && (player.carId === 'skylineR32' || player.carId === 'audiQuattroS1')) audio.wastegate();
   if (lifted && player.carId === 'grYarisRally1') audio.antilag();
   if (player.carId === 'amgGtTrack' && telemetry.gear !== 'R' && player.prevGear !== 'R' && telemetry.gear > player.prevGear) audio.shiftCut();
-  if (telemetry.gutterHooked && !player.prevGutter) audio.gutterClunk();
-  if (telemetry.gear !== player.prevGear) audio.gearShift();
-  if (telemetry.wallHitImpulse > 1.2 && player.prevWall <= 1.2) audio.guardrail();
+  if ((telemetry.gutterHooked || player.frameGutter) && !player.prevGutter) audio.gutterClunk();
+  if (telemetry.gear !== player.prevGear || player.frameShift) audio.gearShift();
+  const wallImp = Math.max(telemetry.wallHitImpulse || 0, player.frameWallMax || 0);
+  if (wallImp > 1.2 && player.prevWall <= 1.2) audio.guardrail();
   player.prevThrottle = telemetry.throttle;
   if (player.input.brake > 0.5 && telemetry.speedKmh > 55) player.brakeHeat = Math.min(1, player.brakeHeat + dt * 0.8);
   else player.brakeHeat = Math.max(0, player.brakeHeat - dt * 0.45);
@@ -914,27 +929,29 @@ function writeDriftHud(player, scoreId, popupId) {
 
 function pushPhoneFeedback(player) {
   const telemetry = player.telemetry;
+  const wallImp = Math.max(telemetry.wallHitImpulse || 0, player.frameWallMax || 0);
+  const gutterNow = !!(telemetry.gutterHooked || player.frameGutter);
   rtcHost.sendTelemetry(player.slot, {
     t: 'tel',
     slot: player.slot,
     speedKmh: telemetry.speedKmh,
     rpm: telemetry.rpm,
-    maxRpm: 8200,
+    maxRpm: player.vehicle.spec.redlineRpm || 7500,
     gear: telemetry.gear,
     slipDeg: telemetry.slipAngleDeg,
     surfaceId: telemetry.surfaceId,
-    gutterHooked: telemetry.gutterHooked,
+    gutterHooked: gutterNow,
     isDrifting: telemetry.isDrifting,
     driftScore: Math.round(player.driftScore.totalScore + player.driftScore.activePoints),
   });
-  if (telemetry.gutterHooked && !player.prevGutter) rtcHost.sendHaptic(player.slot, 'gutter_enter', 0.85);
-  if (telemetry.wallHitImpulse > 1.2 && player.prevWall <= 1.2) {
-    rtcHost.sendHaptic(player.slot, 'wall_hit', Math.min(1, telemetry.wallHitImpulse / 12));
+  if (gutterNow && !player.prevGutter) rtcHost.sendHaptic(player.slot, 'gutter_enter', 0.85);
+  if (wallImp > 1.2 && player.prevWall <= 1.2) {
+    rtcHost.sendHaptic(player.slot, 'wall_hit', Math.min(1, wallImp / 12));
   }
-  if (telemetry.gear !== player.prevGear) rtcHost.sendHaptic(player.slot, 'gear_shift', 0.55);
-  if (player.prevAirborne && !telemetry.airborne) rtcHost.sendHaptic(player.slot, 'jump_land', 0.8);
-  player.prevGutter = telemetry.gutterHooked;
-  player.prevWall = telemetry.wallHitImpulse;
+  if (telemetry.gear !== player.prevGear || player.frameShift) rtcHost.sendHaptic(player.slot, 'gear_shift', 0.55);
+  if ((player.prevAirborne && !telemetry.airborne) || player.frameLanded) rtcHost.sendHaptic(player.slot, 'jump_land', 0.8);
+  player.prevGutter = gutterNow;
+  player.prevWall = wallImp;
   player.prevGear = telemetry.gear;
   player.prevAirborne = telemetry.airborne;
 }
@@ -1244,6 +1261,11 @@ function setGaragePaint(hex) {
 
 function bindGarageUi() {
   document.getElementById('garage-toggle').addEventListener('click', () => setGarageOpen(!garageOpen));
+  document.getElementById('camera-toggle')?.addEventListener('click', (event) => {
+    let nextMode = 'rally';
+    for (const player of activePlayers()) nextMode = cycleCameraMode(player.cameraController);
+    event.currentTarget.textContent = `Cam: ${nextMode[0].toUpperCase()}${nextMode.slice(1)}`;
+  });
   document.getElementById('garage-back').addEventListener('click', () => setGarageOpen(false));
   document.getElementById('garage-mood').addEventListener('click', () => {
     garage.setTheme(garage.getMood() === 'wrc' ? 'touge' : 'wrc');

@@ -41,6 +41,7 @@ export function createRouteMinimap(canvas) {
       if (index === 0) ctx.moveTo(p.x, p.y);
       else ctx.lineTo(p.x, p.y);
     });
+    if (track.loop || track.stage?.loop) ctx.closePath();
     ctx.strokeStyle = '#d7e3f4';
     ctx.lineWidth = 2;
     ctx.stroke();
