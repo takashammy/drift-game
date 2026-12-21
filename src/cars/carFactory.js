@@ -1,23 +1,39 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { disposeObject3D } from '../engine/dispose.js';
-import * as impreza555 from './models/impreza555.js';
-import * as evoVI from './models/evoVI.js';
-import * as ae86Trueno from './models/ae86Trueno.js';
-import * as rx7FD3S from './models/rx7FD3S.js';
-import * as caymanGT4 from './models/caymanGT4.js';
-import * as skylineR32 from './models/skylineR32.js';
-import * as grYarisRally1 from './models/grYarisRally1.js';
-import * as lanciaStratos from './models/lanciaStratos.js';
-import * as amgGtTrack from './models/amgGtTrack.js';
-import * as audiQuattroS1 from './models/audiQuattroS1.js';
 
-const CARS = { impreza555, evoVI, ae86Trueno, rx7FD3S, caymanGT4, skylineR32, grYarisRally1, audiQuattroS1, lanciaStratos, amgGtTrack };
+const CAR_IMPORTERS = {
+  impreza555:    () => import('./models/impreza555.js'),
+  evoVI:         () => import('./models/evoVI.js'),
+  ae86Trueno:    () => import('./models/ae86Trueno.js'),
+  rx7FD3S:       () => import('./models/rx7FD3S.js'),
+  caymanGT4:     () => import('./models/caymanGT4.js'),
+  skylineR32:    () => import('./models/skylineR32.js'),
+  grYarisRally1: () => import('./models/grYarisRally1.js'),
+  audiQuattroS1: () => import('./models/audiQuattroS1.js'),
+  lanciaStratos: () => import('./models/lanciaStratos.js'),
+  amgGtTrack:    () => import('./models/amgGtTrack.js'),
+};
+const CAR_MODULE_CACHE = new Map();
 const TOGGLE_GROUP = /^(wingGrpA|wingWRC97|wingBiplane|wingLow|lightPodGroup|wingOemLip|wingTrdDucktail|wingSpec99|wingOem|wingGT|wingGT4|wingGT4RS|beckenbauerGroup|PopUpHeadlight_Left|PopUpHeadlight_Right|CibieFogLights|carbonHoodMesh|redSunsGroup|platesGroup|wingOemArch|nismoBootLip|nismoHoodLip|calsonicGroup|groupACage|Wing_GrpA1995|Wing_WRC1997|Wing_CleanLip|LightPod_Prodrive|Wing_Biplane|Wing_GrpASingle|Wing_StealthLip|LightPod_Ralliart|TommiRearOverlay|Wing_OemBlackLip|Wing_TrdDucktail|SideAero_3DPods|SideAero_FlushHex|Wing_Rally1_PanasonicLoop|LightPod_Rally1|CoolingFan_0|CoolingFan_1|Wing_RoofStratos|LightPod_Stratos|FrontCanards_Aero|Wing_TrackSeries|Wing_GT3Swan|Wing_S1E2|Wing_S1E1|Wing_RoadLip|LightPod_GroupB)$/;
 
+export async function preloadCarModule(carId) {
+  if (CAR_MODULE_CACHE.has(carId)) return CAR_MODULE_CACHE.get(carId);
+  const loader = CAR_IMPORTERS[carId];
+  if (!loader) throw new Error(`Unknown carId: ${carId}`);
+  const mod = await loader();
+  CAR_MODULE_CACHE.set(carId, mod);
+  return mod;
+}
+
+export async function loadCarAsync(carId) {
+  await preloadCarModule(carId);
+  return loadCar(carId);
+}
+
 export function loadCar(carId) {
-  const mod = CARS[carId];
-  if (!mod) throw new Error(`Unknown carId: ${carId}`);
+  const mod = CAR_MODULE_CACHE.get(carId);
+  if (!mod) throw new Error(`Car module not loaded yet: ${carId}. Call loadCarAsync() or preloadCarModule() first.`);
   const rig = mod.buildCar();
   rig.carId = carId;
   rig.specs = mod.CAR_SPECS;
@@ -86,7 +102,7 @@ function ownVertexMaterials(rig) {
 }
 
 export function listCarIds() {
-  return Object.keys(CARS);
+  return Object.keys(CAR_IMPORTERS);
 }
 
 export function mergeGroupByMaterial(group, options = {}) {

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { disposeObject3D } from '../engine/dispose.js';
+import { createSplineRuntime } from './splineRuntime.js';
 import { buildPacenotes, nextCornerFrom } from './pacenotes.js';
 import {
   buildCedarsAndValley,
@@ -71,46 +72,32 @@ export function loadStage(stage) {
 
   const finishLineS = stage.loop ? Math.max(1, totalLength - startS) : Math.max(1, totalLength - 6 - startS);
 
+  const runtime = createSplineRuntime(samples, {
+    loop: !!stage.loop,
+    roadHalfWidth: stage.roadWidth * 0.5,
+    wallExtra: 1.15,
+    fallbackSurface: stage.discipline === 'rally' ? 'gravel' : 'tarmac',
+    totalLength,
+  });
+
   function nearest(x, z) {
     return nearestSample(samples, grid, x, z);
   }
 
   function sampleHeight(x, z) {
-    const hit = nearest(x, z);
-    const roadHalf = stage.roadWidth * 0.5;
-    const lat = hit.lateral;
-    const bank = Math.tan(THREE.MathUtils.degToRad(hit.sample.bankDeg || 0));
-    if (Math.abs(lat) <= roadHalf) return hit.sample.y + lat * bank;
-    const gutterSide = hit.sample.gutterSide || 0;
-    if (gutterSide !== 0) {
-      const inner = gutterSide > 0 ? lat > roadHalf && lat <= roadHalf + GUTTER_WIDTH : lat < -roadHalf && lat >= -(roadHalf + GUTTER_WIDTH);
-      if (inner) return hit.sample.y + Math.sign(lat) * roadHalf * bank - GUTTER_DROP;
-    }
-    const shoulder = Math.max(0, Math.abs(lat) - roadHalf);
-    return hit.sample.y + Math.sign(lat || 1) * roadHalf * bank - Math.min(4.5, shoulder * 0.18);
+    return runtime.sampleHeight(x, z);
+  }
+
+  function sampleHeightAndNormal(x, z) {
+    return runtime.sampleHeightAndNormal(x, z);
   }
 
   function sampleSurface(x, z) {
-    const hit = nearest(x, z);
-    const roadHalf = stage.roadWidth * 0.5;
-    const lat = hit.lateral;
-    const gutterSide = hit.sample.gutterSide || 0;
-    if (gutterSide !== 0) {
-      const onLeft = gutterSide > 0 && lat > roadHalf - 0.05 && lat <= roadHalf + GUTTER_WIDTH;
-      const onRight = gutterSide < 0 && lat < -roadHalf + 0.05 && lat >= -(roadHalf + GUTTER_WIDTH);
-      if (onLeft || onRight) {
-        const inward = lat >= 0 ? -1 : 1;
-        return {
-          surfaceId: 'gutter',
-          gutterDirX: hit.sample.leftX * inward,
-          gutterDirZ: hit.sample.leftZ * inward,
-        };
-      }
-    }
-    if (Math.abs(lat) <= roadHalf + 0.35) {
-      return { surfaceId: hit.sample.surface || 'tarmac' };
-    }
-    return { surfaceId: stage.discipline === 'rally' ? 'gravel' : 'tarmac' };
+    return runtime.sampleSurface(x, z);
+  }
+
+  function sampleBarrier(wx, wz) {
+    return runtime.sampleBarrier(wx, wz);
   }
 
   function collideBounds(pos, vel) {
@@ -146,16 +133,16 @@ export function loadStage(stage) {
   }
 
   function getProgress(pos) {
-    const hit = nearest(pos.x, pos.z);
-    const next = nextCornerFrom(pacenotes, hit.sample.s);
-    const sMeters = Math.max(0, hit.sample.s - startS);
+    const proj = runtime.projectOntoSpline(pos.x, pos.z);
+    const next = nextCornerFrom(pacenotes, proj.s);
+    const sMeters = stage.loop ? proj.s : Math.max(0, proj.s - startS);
     return {
       sMeters,
-      rawS: hit.sample.s,
+      rawS: proj.s,
       totalLength: finishLineS,
       progress01: finishLineS > 0 ? THREE.MathUtils.clamp(sMeters / finishLineS, 0, 1) : 0,
-      lateralOffset: hit.lateral,
-      headingYaw: hit.sample.heading,
+      lateralOffset: proj.lateral,
+      headingYaw: proj.yaw,
       nextCorner: shiftNote(next),
     };
   }
@@ -169,7 +156,10 @@ export function loadStage(stage) {
     samples,
     spawns,
     sampleHeight,
+    sampleHeightAndNormal,
     sampleSurface,
+    sampleBarrier,
+    projectOntoSpline: runtime.projectOntoSpline,
     collideBounds,
     getProgress,
     guardrailDistance(x, z) {
@@ -186,7 +176,7 @@ export function loadStage(stage) {
 
 function sampleCenterline(stage) {
   const pts = stage.points.map((p) => new THREE.Vector3(p.x, p.y, p.z));
-  const curve = new THREE.CatmullRomCurve3(pts, !!stage.loop, 'catmullrom', 0.35);
+  const curve = new THREE.CatmullRomCurve3(pts, !!stage.loop, 'centripetal', 0.45);
   const length = curve.getLength();
   const count = Math.max(8, Math.ceil(length / SAMPLE_METERS));
   const samples = [];

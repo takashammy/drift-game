@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CAR_PHYSICS_OVERRIDES, cloneTuning, RENDER_CONFIG } from './config/constants.js';
 import {
+  applyEcoStageVisibility,
   applyLightingMode,
   applyShadowQuality,
   createDefaultViews,
@@ -20,7 +21,7 @@ import {
   setVehicleTuning,
   stepPhysics,
 } from './engine/physics.js';
-import { listCarIds, loadCar } from './cars/carFactory.js';
+import { listCarIds, loadCar, loadCarAsync, preloadCarModule } from './cars/carFactory.js';
 import { createGarageScene, disposeCarRig } from './garage/garageScene.js';
 import { disposeObject3D } from './engine/dispose.js';
 import {
@@ -33,16 +34,11 @@ import {
   saveSelection,
 } from './garage/garageStore.js';
 import { createProvingGround } from './tracks/provingGround.js';
-import { buildHighCraftHarunaStage, parseGpxXml } from './tracks/harunaFull.js';
-import { buildFafeStage } from './tracks/fafeFull.js';
-import { buildTuriniStage } from './tracks/turiniFull.js';
-import { buildIrohazakaStage } from './tracks/irohazakaFull.js';
-import { buildOuninpohjaStage } from './tracks/ouninpohjaFull.js';
-import { buildPikesPeakStage } from './tracks/pikesPeakFull.js';
-import { buildHakoneStage } from './tracks/hakoneFull.js';
-import { buildGunsaiStage } from './tracks/gunsaiFull.js';
+import { hasStageId, loadStageById, parseGpxXmlLazy } from './tracks/stageLoader.js';
 import { tagSmallFlora } from './tracks/stageLandmarks.js';
 import { createRouteMinimap } from './tracks/routeMinimap.js';
+import { createLapTracker, resetLapTracker, updateLapTracker } from './modes/lapTimer.js';
+import { runPhysicsSuite } from './qa/physicsSuite.js';
 import {
   createGhostRecorder,
   loadGhost,
@@ -74,19 +70,7 @@ let stageClock = 0;
 let stageRunning = false;
 let stageFinished = false;
 let stageElapsed = 0;
-let lapCount = 1;
-let bestLapSec = null;
-let prevStageS = null;
-const STAGE_BUILDERS = {
-  haruna_downhill: () => buildHighCraftHarunaStage(),
-  fafe_gravel: () => buildFafeStage(),
-  col_de_turini: () => buildTuriniStage(),
-  irohazaka: () => buildIrohazakaStage(),
-  ouninpohja: () => buildOuninpohjaStage(),
-  pikesPeak: () => buildPikesPeakStage(),
-  hakone: () => buildHakoneStage(),
-  gunsai: () => buildGunsaiStage(),
-};
+const lapTracker = createLapTracker(1);
 let customGpxDef = null;
 const routeMinimap = createRouteMinimap(document.getElementById('route-minimap'));
 const ghostRecorder = createGhostRecorder();
@@ -94,6 +78,8 @@ let ghostEnabled = true;
 let ghostRecord = null;
 let ghostRig = null;
 let recordBannerTimer = 0;
+let ghostLoadToken = 0;
+const carSwapTokens = { 1: 0, 2: 0 };
 
 const effects = createEffects();
 scene.add(effects.group);
@@ -126,6 +112,7 @@ let night = false;
 let spawnName = 'skidpad';
 const battle = createBattleState();
 const selection = getSelection();
+await Promise.all([preloadCarModule(selection.p1), preloadCarModule(selection.p2)]);
 const players = [createPlayer(1, selection.p1), createPlayer(2, selection.p2)];
 const garage = createGarageScene(renderer);
 let garageOpen = false;
@@ -472,7 +459,10 @@ function nextCarId(carId) {
   return carIds[(index + 1) % carIds.length];
 }
 
-function swapCar(player, carId) {
+async function swapCar(player, carId) {
+  const token = ++carSwapTokens[player.slot];
+  await preloadCarModule(carId);
+  if (token !== carSwapTokens[player.slot]) return;
   scene.remove(player.carRig.root);
   disposeObject3D(player.carRig.root);
   player.carId = carId;
@@ -534,8 +524,7 @@ function resetPlayers(name) {
   stageClock = 0;
   stageRunning = false;
   stageFinished = false;
-  lapCount = 1;
-  prevStageS = null;
+  resetLapTracker(lapTracker, track.totalLength || track.finishLineS || 1);
   startGhostRecording(ghostRecorder);
   for (const player of players) {
     resetVehicle(player.vehicle, spawnFor(player.slot, track.spawns[spawnName] || track.spawns.start || track.spawns.skidpad));
@@ -551,17 +540,18 @@ function snapToRoad(player) {
   player.vehicle.lastHeight = y;
 }
 
-function switchTrack(nextId, force = false) {
-  const known = nextId === 'gpx_import' ? !!customGpxDef : nextId === 'proving' || !!STAGE_BUILDERS[nextId];
+async function switchTrack(nextId, force = false) {
+  const known = nextId === 'gpx_import' ? !!customGpxDef : hasStageId(nextId);
   if (!known || (!force && nextId === trackId)) return;
+  const loaded = await loadStageById(nextId, customGpxDef);
+  if (loaded.stale) {
+    loaded.track.dispose?.();
+    return;
+  }
   scene.remove(track.group);
   track.dispose?.();
   trackId = nextId;
-  track = nextId === 'proving'
-    ? createProvingGround()
-    : nextId === 'gpx_import'
-      ? buildHighCraftHarunaStage(customGpxDef)
-      : STAGE_BUILDERS[nextId]();
+  track = loaded.track;
   scene.add(track.group);
   tagSmallFlora(track.group);
   applyRoadsideShadows();
@@ -587,9 +577,7 @@ function switchTrack(nextId, force = false) {
   stageClock = 0;
   stageRunning = false;
   stageFinished = false;
-  lapCount = 1;
-  bestLapSec = null;
-  prevStageS = null;
+  resetLapTracker(lapTracker, track.totalLength || track.finishLineS || 1);
   startGhostRecording(ghostRecorder);
   refreshGhostForTrack();
   const select = document.getElementById('track-select');
@@ -640,15 +628,15 @@ function updateStageHud(dt) {
   }
   updateGhostCar();
   if (loop) {
-    const length = track.totalLength || progress.totalLength || 1;
-    if (stageRunning && prevStageS != null && prevStageS > length * 0.82 && progress.sMeters < length * 0.18) {
-      if (bestLapSec == null || stageClock < bestLapSec) bestLapSec = stageClock;
+    lapTracker.totalLength = track.totalLength || progress.totalLength || 1;
+    const lapState = updateLapTracker(lapTracker, progress.sMeters, 0, stageRunning && !stageFinished);
+    lapTracker.lapClockSec = stageClock;
+    if (lapState.completedLap) {
       finishGhostRun();
-      lapCount += 1;
       stageClock = 0;
+      lapTracker.lapClockSec = 0;
       startGhostRecording(ghostRecorder);
     }
-    prevStageS = progress.sMeters;
   } else if (!stageFinished && progress.sMeters >= track.finishLineS) {
     stageFinished = true;
     stageRunning = false;
@@ -656,8 +644,8 @@ function updateStageHud(dt) {
   }
   const pct = Math.round(progress.progress01 * 100);
   if (loop) {
-    const best = bestLapSec == null ? '—' : formatStageTime(bestLapSec);
-    document.getElementById('stage-progress').textContent = `LAP ${lapCount} · ${pct}%`;
+    const best = lapTracker.bestLapSec == null ? '—' : formatStageTime(lapTracker.bestLapSec);
+    document.getElementById('stage-progress').textContent = `LAP ${lapTracker.lapCount} · S${lapTracker.sector + 1} · ${pct}%`;
     document.getElementById('stage-timer').textContent = `${formatStageTime(stageClock)} · Best ${best}`;
   } else {
     document.getElementById('stage-progress').textContent = `${pct}% · ${(progress.sMeters / 1000).toFixed(2)} km`;
@@ -709,12 +697,13 @@ function setQuality(next) {
 }
 
 function applyRoadsideShadows() {
-  const cast = quality !== 'eco';
+  const eco = quality === 'eco';
+  applyEcoStageVisibility(track.group, eco && splitScreen);
   track.group?.traverse((obj) => {
     if (!obj.isInstancedMesh) return;
     if (obj.userData.castShadowWanted == null) obj.userData.castShadowWanted = obj.castShadow;
-    const small = obj.userData.smallRoadside === true;
-    obj.castShadow = (!cast && small) ? false : obj.userData.castShadowWanted;
+    const small = obj.userData.smallRoadside === true || obj.userData.ecoOptional === true;
+    obj.castShadow = (eco && small) ? false : obj.userData.castShadowWanted;
   });
 }
 
@@ -729,8 +718,9 @@ const ECO_FOREST_STAGES = new Set([
 ]);
 
 function applyEcoFarPlane() {
-  const tight = quality === 'eco' && splitScreen && (night || ECO_FOREST_STAGES.has(trackId));
-  const far = tight ? 480 : 420;
+  const isEcoSplit = quality === 'eco' && splitScreen;
+  const tight = isEcoSplit && (night || ECO_FOREST_STAGES.has(trackId));
+  const far = tight ? 360 : isEcoSplit ? 480 : 480;
   for (const player of players) {
     const camera = player.cameraController?.camera;
     if (!camera || camera.far === far) continue;
@@ -742,6 +732,7 @@ function applyEcoFarPlane() {
 function setSplitScreen(on) {
   splitScreen = on;
   applyEcoFarPlane();
+  applyRoadsideShadows();
   if (!on) stopBattle(battle);
   players[1].carRig.root.visible = on;
   if (on) {
@@ -1344,7 +1335,7 @@ function bindUi() {
     if (!file) return;
     const status = document.getElementById('gpx-status');
     try {
-      customGpxDef = parseGpxXml(await file.text(), file.name);
+      customGpxDef = await parseGpxXmlLazy(await file.text(), file.name);
       customGpxDef.subtitle = `Imported GPX · ${customGpxDef.gpsPoints.length} waypoints`;
       let option = document.querySelector('#track-select option[value="gpx_import"]');
       if (!option) {
@@ -1509,7 +1500,8 @@ function refreshTireControls() {
   }
 }
 
-function refreshGhostForTrack() {
+async function refreshGhostForTrack() {
+  const token = ++ghostLoadToken;
   if (ghostRig) {
     scene.remove(ghostRig.root);
     disposeObject3D(ghostRig.root);
@@ -1517,7 +1509,12 @@ function refreshGhostForTrack() {
   }
   ghostRecord = track.getProgress ? loadGhost(track.stage?.id || trackId) : null;
   if (!ghostRecord || splitScreen) return;
-  ghostRig = loadCar(ghostRecord.carId || players[0].carId);
+  const loadedRig = await loadCarAsync(ghostRecord.carId || players[0].carId);
+  if (token !== ghostLoadToken) {
+    disposeObject3D(loadedRig.root);
+    return;
+  }
+  ghostRig = loadedRig;
   ghostRig.optimizeStaticChassis();
   if (ghostRecord.paintHex && ghostRig.setBodyColor) ghostRig.setBodyColor(ghostRecord.paintHex);
   setRigOpacity(ghostRig, 0.42);
@@ -1763,8 +1760,10 @@ function installQaHook() {
         stageClock,
         stageRunning,
         stageFinished,
-        lapCount,
-        bestLapSec,
+        lapCount: lapTracker.lapCount,
+        sector: lapTracker.sector,
+        highestSectorPassed: lapTracker.highestSectorPassed,
+        bestLapSec: lapTracker.bestLapSec,
         progress,
         driftScore: player.driftScore?.totalScore ?? 0,
         driftActive: player.driftScore?.activePoints ?? 0,
@@ -1815,9 +1814,15 @@ function installQaHook() {
         garageOpen,
       };
     },
-    swapCar(carId) {
-      swapCar(players[0], carId);
+    async swapCar(carId) {
+      await swapCar(players[0], carId);
       return this.getMemory();
+    },
+    runPhysicsSuite() {
+      return runPhysicsSuite();
+    },
+    getLapState() {
+      return { ...lapTracker };
     },
     driveStage(maxSeconds = 420) {
       const step = 1 / RENDER_CONFIG.physicsHz;

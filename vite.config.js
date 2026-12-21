@@ -31,11 +31,19 @@ export default defineConfig({
     proxy,
   },
   build: {
-    chunkSizeWarningLimit: 1200,
+    target: 'es2022',
+    chunkSizeWarningLimit: 550,
     rollupOptions: {
       input: {
         main: resolve(import.meta.dirname, 'index.html'),
         controller: resolve(import.meta.dirname, 'controller.html'),
+      },
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/three')) return 'vendor-three';
+          if (id.includes('node_modules/qrcode')) return 'vendor-qrcode';
+          return undefined;
+        },
       },
     },
   },

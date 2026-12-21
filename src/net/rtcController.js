@@ -1,7 +1,7 @@
 import { playHaptic, setHapticsEnabled, unlockHaptics, updateHaptics } from './haptics.js';
 
 const STUN = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
-const MAX_TILT = 55;
+const MAX_TILT = 30;
 
 const state = {
   steer: 0,
@@ -166,11 +166,12 @@ function bindChannel(channel) {
 
 function sendPacket() {
   if (state.channel?.readyState !== 'open') return;
-  const packet = new Int16Array(4);
+  const packet = new Int16Array(5);
   packet[0] = Math.round(clamp(state.steer, -1, 1) * 32767);
   packet[1] = Math.round(clamp(state.throttle, 0, 1) * 32767);
   packet[2] = Math.round(clamp(state.brake, 0, 1) * 32767);
   packet[3] = Math.round(clamp(state.handbrake, 0, 1) * 32767);
+  packet[4] = 1; // isGyro = true -> enables host One-Euro filter & pneumatic-trail counter-steer
   state.channel.send(packet.buffer);
 }
 
@@ -194,13 +195,9 @@ function landscapeTilt(beta, gamma, angle) {
 }
 
 function steerFromTilt(deltaDeg) {
-  const dead = state.deadzone;
-  const mag = Math.abs(deltaDeg);
-  if (mag <= dead) return 0;
-  const scaled = clamp((mag - dead) / (MAX_TILT - dead), 0, 1);
-  const curved = Math.sign(deltaDeg) * scaled ** 1.35;
-  // Positive packet steer is full left.
-  return clamp(-curved, -1, 1);
+  // Send raw normalized tilt (-tiltDeg / 30); host applies +/-2.5 deg deadzone,
+  // progressive curve, One-Euro filter, and pneumatic-trail counter-steer.
+  return clamp(-deltaDeg / MAX_TILT, -1, 1);
 }
 
 function bindPad(id, setAmount) {

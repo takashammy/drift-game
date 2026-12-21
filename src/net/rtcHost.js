@@ -112,6 +112,7 @@ export function createRtcHost({ onInput, onStatus } = {}) {
         throttle: view[1] / 32767,
         brake: view[2] / 32767,
         handbrake: view[3] / 32767,
+        isGyro: view.length >= 5 ? view[4] !== 0 : true,
       });
       status();
     };

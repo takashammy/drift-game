@@ -40,10 +40,11 @@ export function poll(slot = 1, is2P = false) {
         throttle: clamp(state.packet.throttle, 0, 1),
         brake: clamp(state.packet.brake, 0, 1),
         handbrake: clamp(state.packet.handbrake, 0, 1),
+        isGyro: state.packet.isGyro !== undefined ? !!state.packet.isGyro : true,
         source: 'PHONE_RTC',
       };
     }
-    return { steer: 0, throttle: 0, brake: 0, handbrake: 0, source: 'PHONE_RTC' };
+    return { steer: 0, throttle: 0, brake: 0, handbrake: 0, isGyro: false, source: 'PHONE_RTC' };
   }
 
   const padIndex = is2P && slot === 2 ? 1 : 0;

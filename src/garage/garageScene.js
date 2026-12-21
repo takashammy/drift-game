@@ -863,7 +863,8 @@ export function createGarageScene(renderer) {
   spot.position.set(0.8, 4.15, 1.2);
   spot.castShadow = true;
   spot.shadow.mapSize.set(1024, 1024);
-  spot.shadow.bias = -0.0005;
+  spot.shadow.bias = -0.0004;
+  spot.shadow.normalBias = 0.02;
   const key = new THREE.DirectionalLight(0xeef6ff, 1.35);
   key.position.set(5.5, 4.5, 6.5);
   const rim = new THREE.DirectionalLight(0x38bdf8, 0.9);

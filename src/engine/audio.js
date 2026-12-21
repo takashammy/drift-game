@@ -37,6 +37,7 @@ export function createAudioEngine() {
     master.connect(ctx.destination);
     screech = makeNoiseVoice(1800, 0.0001);
     gravel = makeNoiseVoice(420, 0.0001);
+    scrape = makeNoiseVoice(2600, 0.0001);
     unlocked = true;
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
   }
@@ -122,6 +123,7 @@ export function createAudioEngine() {
     const live = splitScreen ? players : [players[0]];
     let screechAmt = 0;
     let gravelAmt = 0;
+    let scrapeAmt = 0;
     for (const player of live) {
       const telemetry = player.telemetry;
       if (!telemetry) continue;
@@ -145,9 +147,13 @@ export function createAudioEngine() {
       if ((telemetry.surfaceId === 'gravel' || telemetry.surfaceId === 'snow') && telemetry.speedKmh > 12) {
         gravelAmt = Math.max(gravelAmt, Math.min(0.06, telemetry.speedKmh / 900));
       }
+      if (telemetry.wallScraping && telemetry.speedKmh > 10) {
+        scrapeAmt = Math.max(scrapeAmt, Math.min(0.09, telemetry.speedKmh / 1400));
+      }
     }
     screech.gain.gain.setTargetAtTime(screechAmt, ctx.currentTime, 0.05);
     gravel.gain.gain.setTargetAtTime(gravelAmt, ctx.currentTime, 0.06);
+    scrape?.gain.gain.setTargetAtTime(scrapeAmt, ctx.currentTime, 0.04);
   }
 
   function blip(freq, duration, type, gainValue) {

@@ -1,5 +1,17 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { attachSplineRuntime } from './splineRuntime.js';
+
+const STAGE_WIDTH_HINTS = {
+  gunsai: { halfWidth: 3.3, wallExtra: 1.35, fallbackSurface: 'tarmac' },
+  haruna_downhill: { halfWidth: 3.6, wallExtra: 1.35, fallbackSurface: 'tarmac' },
+  irohazaka: { halfWidth: 3.6, wallExtra: 1.4, fallbackSurface: 'tarmac' },
+  hakone: { halfWidth: 3.9, wallExtra: 1.45, fallbackSurface: 'tarmac' },
+  fafe_gravel: { halfWidth: 3.8, wallExtra: 1.5, fallbackSurface: 'gravel' },
+  ouninpohja: { halfWidth: 4.0, wallExtra: 1.55, fallbackSurface: 'gravel' },
+  col_de_turini: { halfWidth: 3.5, wallExtra: 1.35, fallbackSurface: 'snow' },
+  pikesPeak: { halfWidth: 4.2, wallExtra: 1.6, fallbackSurface: 'tarmac' },
+};
 
 function isTurbineRotor(group) {
   if (!group?.isGroup) return false;
@@ -54,7 +66,10 @@ export function mergeStaticLandmarks(root) {
     if (!obj.isMesh || obj.isInstancedMesh || !obj.geometry || isLiveMesh(obj)) return;
     const mat = obj.material;
     const geo = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone();
-    if (!geo.getAttribute('position')) return;
+    if (!geo.getAttribute('position')) {
+      geo.dispose();
+      return;
+    }
     if (!geo.getAttribute('normal')) geo.computeVertexNormals();
     if (!geo.getAttribute('uv')) {
       const count = geo.getAttribute('position').count;
@@ -96,6 +111,8 @@ export function mergeStaticLandmarks(root) {
   });
 }
 
+const ECO_OPTIONAL_NAME = /(grass|fern|tuft|weed|rock|pebble|boulder|reflector|wire|crowd|spectator|cloud|bush|flower|shrub)/i;
+
 export function tagSmallFlora(root) {
   if (!root) return;
   const box = new THREE.Box3();
@@ -105,18 +122,25 @@ export function tagSmallFlora(root) {
   const quaternion = new THREE.Quaternion();
   const scale = new THREE.Vector3();
   root.traverse((obj) => {
-    if (!obj.isInstancedMesh || !obj.geometry) return;
-    if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
-    box.copy(obj.geometry.boundingBox);
-    box.getSize(size);
-    let height = size.y;
-    if (obj.count > 0) {
-      obj.getMatrixAt(0, matrix);
-      matrix.decompose(position, quaternion, scale);
-      height *= Math.max(scale.y, 0.001);
+    if (!obj.isMesh && !obj.isInstancedMesh) return;
+    const namedEco = ECO_OPTIONAL_NAME.test(obj.name || '') || ECO_OPTIONAL_NAME.test(obj.parent?.name || '');
+    if (obj.isInstancedMesh && obj.geometry) {
+      if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
+      box.copy(obj.geometry.boundingBox);
+      box.getSize(size);
+      let height = size.y;
+      if (obj.count > 0) {
+        obj.getMatrixAt(0, matrix);
+        matrix.decompose(position, quaternion, scale);
+        height *= Math.max(scale.y, 0.001);
+      }
+      const organic = !!obj.instanceColor;
+      const small = organic && height < 2.8;
+      obj.userData.smallRoadside = small;
+      if (small || namedEco) obj.userData.ecoOptional = true;
+    } else if (namedEco) {
+      obj.userData.ecoOptional = true;
     }
-    const organic = !!obj.instanceColor;
-    obj.userData.smallRoadside = organic && height < 2.8;
   });
 }
 
@@ -124,13 +148,22 @@ export function finishStage(built, sharedTex, meta) {
   mergeStaticLandmarks(built.group);
   tagSmallFlora(built.group);
   const start = built.spawns.start;
+  const hint = STAGE_WIDTH_HINTS[meta.id] || { halfWidth: 3.8, wallExtra: 1.4, fallbackSurface: 'tarmac' };
   built.stage = {
     id: meta.id,
     name: meta.name,
     loop: !!meta.loop,
     defaultNight: !!meta.defaultNight,
+    roadHalfWidth: hint.halfWidth,
   };
   built.loop = !!meta.loop;
+  attachSplineRuntime(built, {
+    loop: !!meta.loop,
+    roadHalfWidth: hint.halfWidth,
+    wallExtra: hint.wallExtra,
+    fallbackSurface: hint.fallbackSurface,
+    keepCustomHeight: true,
+  });
   built.spawns = {
     start,
     finish: built.spawns.finish,

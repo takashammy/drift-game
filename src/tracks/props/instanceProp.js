@@ -501,6 +501,7 @@ export function instanceProp(prototype, poses, name) {
     inst.receiveShadow = mesh.receiveShadow;
     inst.frustumCulled = false;
     inst.userData.smallRoadside = !/Tree|Cedar|Pine|Wall|Parapet|Cliff|Boulder|Chalet|Gantry|Arch|Landmark/i.test(name);
+    inst.userData.ecoOptional = inst.userData.smallRoadside;
     poses.forEach((pose, index) => {
       dummy.position.set(pose.x, pose.y, pose.z);
       dummy.rotation.set(0, pose.yaw || 0, 0);
@@ -513,6 +514,10 @@ export function instanceProp(prototype, poses, name) {
     group.add(inst);
   }
   return group;
+}
+
+export function collapseTemplateByMaterial(prototype) {
+  return collapseProp(prototype);
 }
 
 export function placeProp(prototype, pose) {

@@ -10,6 +10,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "preview:file": "npm run build && node scripts/make-preview.mjs",
+    "test:physics": "node scripts/test-physics.mjs",
     "desktop:dev": "electron electron/main.js --dev",
     "build:mac": "npm run build && electron-builder --mac --arm64",
     "build:win": "npm run build && electron-builder --win --x64"

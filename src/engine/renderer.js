@@ -38,7 +38,8 @@ export function createRenderer(shell) {
     alpha: false,
     powerPreference: 'high-performance',
   });
-  renderer.setPixelRatio(RENDER_CONFIG.pixelRatio);
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  renderer.setPixelRatio(dpr);
   renderer.setSize(RENDER_CONFIG.width, RENDER_CONFIG.height, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -63,6 +64,15 @@ export function fitCanvasCss(canvas) {
   canvas.style.height = `${cssH}px`;
 }
 
+export function applyEcoStageVisibility(group, ecoActive) {
+  if (!group) return;
+  group.traverse((obj) => {
+    if (obj.userData?.ecoOptional !== true) return;
+    if (obj.userData.baseVisible == null) obj.userData.baseVisible = obj.visible;
+    obj.visible = ecoActive ? false : obj.userData.baseVisible;
+  });
+}
+
 export function createSceneBundle(renderer) {
   const scene = new THREE.Scene();
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -80,7 +90,8 @@ export function createSceneBundle(renderer) {
   sun.shadow.camera.right = f;
   sun.shadow.camera.top = f;
   sun.shadow.camera.bottom = -f;
-  sun.shadow.bias = -0.00025;
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.02;
   sun.position.set(18, 32, 12);
 
   const fill = new THREE.DirectionalLight(0xbfd4ee, DAYLIGHT.fillInt);

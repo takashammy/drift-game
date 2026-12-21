@@ -1,16 +1,17 @@
 import * as THREE from 'three';
+import { disposeObject3D } from '../engine/dispose.js';
 import { collapseStandardVertexPbr, mergeGroupByMaterial } from '../cars/carFactory.js';
 
 const TOUGE = { x: 82, z: -48, rInner: 20, rOuter: 33.5, gMin: 19.6, gMax: 21.4 };
 const GRAVEL = { x: -70, z: 38, rx: 46, rz: 36, halfW: 8.5 };
 const SNOW = { minX: -115, maxX: -35, minZ: -108, maxZ: -38 };
-const RAMP = { x: 0, zCenter: 58, halfW: 6.5, halfLen: 11.5, peakH: 1.65 };
+const RAMP = { x: 0, zCenter: 58, halfW: 6.5, halfLen: 11.5, peakH: 2.35 };
 
 const MATS = {
   grass: new THREE.MeshStandardMaterial({ color: 0x4c7042, roughness: 0.94 }),
   tarmac: new THREE.MeshStandardMaterial({ color: 0x2b303a, roughness: 0.84, metalness: 0.04 }),
-  paint: new THREE.MeshBasicMaterial({ color: 0xe2e8f0 }),
-  yellow: new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 }),
+  paint: new THREE.MeshBasicMaterial({ color: 0xe2e8f0, polygonOffset: true, polygonOffsetFactor: -2 }),
+  yellow: new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2 }),
   gutter: new THREE.MeshStandardMaterial({ color: 0x6b7280, roughness: 0.92 }),
   curb: new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.9 }),
   steel: new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.65, roughness: 0.35 }),
@@ -50,8 +51,13 @@ export function createProvingGround() {
     group,
     spawns,
     sampleHeight,
+    sampleHeightAndNormal,
     sampleSurface,
+    sampleBarrier,
     collideBounds,
+    dispose() {
+      disposeObject3D(group, { disposeTextures: false, disposeMaterials: false });
+    },
     guardrailDistance(x, z) {
       const dzT = z - TOUGE.z;
       if (dzT < 0) {
@@ -304,6 +310,51 @@ function sampleHeight(x, z) {
     if (rT >= TOUGE.gMin && rT <= TOUGE.gMax) return -0.095;
   }
   return 0;
+}
+
+function sampleHeightAndNormal(x, z) {
+  const dxR = Math.abs(x - RAMP.x);
+  const dzR = z - RAMP.zCenter;
+  if (dxR <= RAMP.halfW && Math.abs(dzR) <= RAMP.halfLen) {
+    const t = (dzR + RAMP.halfLen) / (RAMP.halfLen * 2);
+    const y = Math.sin(t * Math.PI) * RAMP.peakH;
+    const dhdz = (Math.cos(t * Math.PI) * Math.PI * RAMP.peakH) / (RAMP.halfLen * 2);
+    const inv = 1 / Math.hypot(0, 1, -dhdz);
+    return {
+      y,
+      nx: 0,
+      ny: inv,
+      nz: -dhdz * inv,
+      velYAlongVelocity: (_vx, vz) => vz * dhdz,
+    };
+  }
+  return {
+    y: sampleHeight(x, z),
+    nx: 0,
+    ny: 1,
+    nz: 0,
+    velYAlongVelocity: () => 0,
+  };
+}
+
+function sampleBarrier(wx, wz) {
+  const dxT = wx - TOUGE.x;
+  const dzT = wz - TOUGE.z;
+  if (dzT < 0) {
+    const rT = Math.hypot(dxT, dzT);
+    const rMax = TOUGE.rOuter - 0.3;
+    if (rT > rMax && rT < TOUGE.rOuter + 2.8) {
+      return {
+        penetration: rT - rMax,
+        nx: -dxT / rT,
+        nz: -dzT / rT,
+      };
+    }
+  }
+  const lim = 123;
+  if (Math.abs(wx) > lim) return { penetration: Math.abs(wx) - lim, nx: -Math.sign(wx), nz: 0 };
+  if (Math.abs(wz) > lim) return { penetration: Math.abs(wz) - lim, nx: 0, nz: -Math.sign(wz) };
+  return { penetration: 0, nx: 0, nz: 0 };
 }
 
 function sampleSurface(x, z) {

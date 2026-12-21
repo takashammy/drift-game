@@ -3,6 +3,7 @@ import { SURFACES } from '../config/constants.js';
 
 const PUFF_COUNT = 200;
 const SKID_COUNT = 250;
+const SPARK_COUNT = 96;
 
 export function createEffects() {
   const puffMesh = new THREE.InstancedMesh(
@@ -15,12 +16,18 @@ export function createEffects() {
 
   const skidMesh = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(0.28, 0.85),
-    new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.55, depthWrite: false }),
+    new THREE.MeshBasicMaterial({
+      color: 0x111111,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+    }),
     SKID_COUNT,
   );
   skidMesh.frustumCulled = false;
   skidMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  skidMesh.rotation.x = 0;
 
   const flameMesh = new THREE.InstancedMesh(
     new THREE.ConeGeometry(0.07, 0.28, 6),
@@ -38,26 +45,38 @@ export function createEffects() {
   trailMesh.frustumCulled = false;
   trailMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
+  const sparkMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.04, 0.04, 0.22),
+    new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending }),
+    SPARK_COUNT,
+  );
+  sparkMesh.frustumCulled = false;
+  sparkMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+
+  const tmpColor = new THREE.Color();
   const flames = Array.from({ length: 8 }, () => ({ life: 0 }));
   const trails = Array.from({ length: 48 }, () => ({ life: 0 }));
+  const sparks = Array.from({ length: SPARK_COUNT }, () => ({ life: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }));
+  const puffs = Array.from({ length: PUFF_COUNT }, () => ({ life: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, scale: 1 }));
+  const dummy = new THREE.Object3D();
   let flameCursor = 0;
   let trailCursor = 0;
-  hideAll(flameMesh, new THREE.Object3D(), 8);
-  hideAll(trailMesh, new THREE.Object3D(), 48);
-
-  const puffs = Array.from({ length: PUFF_COUNT }, () => ({ life: 0 }));
-  const dummy = new THREE.Object3D();
   let puffCursor = 0;
   let skidCursor = 0;
+  let sparkCursor = 0;
+
+  hideAll(flameMesh, dummy, 8);
+  hideAll(trailMesh, dummy, 48);
   hideAll(puffMesh, dummy, PUFF_COUNT);
   hideAll(skidMesh, dummy, SKID_COUNT);
+  hideAll(sparkMesh, dummy, SPARK_COUNT);
+
+  const group = new THREE.Group();
+  group.name = 'PooledFX';
+  group.add(puffMesh, skidMesh, flameMesh, trailMesh, sparkMesh);
 
   return {
-    group: (() => {
-      const g = new THREE.Group();
-      g.add(puffMesh, skidMesh, flameMesh, trailMesh);
-      return g;
-    })(),
+    group,
     update(telemetry, dt, night = false) {
       const cars = Array.isArray(telemetry) ? telemetry : [telemetry];
       for (const carTelemetry of cars) {
@@ -66,12 +85,59 @@ export function createEffects() {
       stepPuffs(dt);
       stepFlames(dt);
       stepTrails(dt);
+      stepSparks(dt);
     },
     popBackfire(telemetry) {
       if (!telemetry) return;
       for (const side of [-0.28, 0.28]) spawnFlame(telemetry, side);
     },
+    emitSparks(telemetry, count = 8) {
+      if (!telemetry) return;
+      for (let i = 0; i < count; i++) spawnSpark(telemetry);
+    },
   };
+
+  function spawnSpark(t) {
+    const i = sparkCursor++ % SPARK_COUNT;
+    const s = sparks[i];
+    s.life = 0.22 + Math.random() * 0.22;
+    const cx = t.wallContactX ?? t.pos.x;
+    const cy = t.wallContactY ?? (t.pos.y + 0.42);
+    const cz = t.wallContactZ ?? t.pos.z;
+    s.x = cx;
+    s.y = cy;
+    s.z = cz;
+    const nx = t.wallNormalX || 0;
+    const nz = t.wallNormalZ || 0;
+    s.vx = -t.vel.x * 0.28 + nx * (2.5 + Math.random() * 4.5) + (Math.random() - 0.5) * 4.0;
+    s.vy = 1.6 + Math.random() * 3.8;
+    s.vz = -t.vel.z * 0.28 + nz * (2.5 + Math.random() * 4.5) + (Math.random() - 0.5) * 4.0;
+  }
+
+  function stepSparks(dt) {
+    let anyDirty = false;
+    for (let i = 0; i < SPARK_COUNT; i++) {
+      const s = sparks[i];
+      if (s.life <= 0) {
+        dummy.position.set(0, -10, 0);
+        dummy.scale.setScalar(0.001);
+      } else {
+        anyDirty = true;
+        s.life -= dt;
+        s.vy -= 12.0 * dt;
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.z += s.vz * dt;
+        dummy.position.set(s.x, s.y, s.z);
+        dummy.rotation.set(0, Math.atan2(s.vx, s.vz), 0);
+        const k = Math.max(0.2, s.life / 0.35);
+        dummy.scale.set(k, k, 0.7 + k * 0.9);
+      }
+      dummy.updateMatrix();
+      sparkMesh.setMatrixAt(i, dummy.matrix);
+    }
+    if (anyDirty || dt >= 0) sparkMesh.instanceMatrix.needsUpdate = true;
+  }
 
   function spawnFlame(t, lx) {
     const i = flameCursor++ % 8;
@@ -121,6 +187,13 @@ export function createEffects() {
   }
 
   function emit(t, night) {
+    if (t.wallHitImpulse > 0.8) {
+      const n = Math.min(12, 3 + Math.round(t.wallHitImpulse * 0.6));
+      for (let k = 0; k < n; k++) spawnSpark(t);
+    } else if (t.wallScraping && t.speedKmh > 14) {
+      spawnSpark(t);
+      spawnSpark(t);
+    }
     if (night && t.speedKmh > 45) {
       for (const lx of [-0.62, 0.62]) {
         const i = trailCursor++ % 48;
@@ -154,7 +227,8 @@ export function createEffects() {
     p.vy = 0.6 + Math.random() * 0.5;
     p.vz = (Math.random() - 0.5) * 0.8;
     p.scale = 0.6 + Math.random() * 0.5;
-    puffMesh.setColorAt(i, new THREE.Color(color));
+    tmpColor.setHex(color);
+    puffMesh.setColorAt(i, tmpColor);
     if (puffMesh.instanceColor) puffMesh.instanceColor.needsUpdate = true;
   }
 
@@ -170,7 +244,8 @@ export function createEffects() {
     dummy.updateMatrix();
     skidMesh.setMatrixAt(i, dummy.matrix);
     skidMesh.instanceMatrix.needsUpdate = true;
-    skidMesh.setColorAt(i, new THREE.Color(color));
+    tmpColor.setHex(color);
+    skidMesh.setColorAt(i, tmpColor);
     if (skidMesh.instanceColor) skidMesh.instanceColor.needsUpdate = true;
   }
 
