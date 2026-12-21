@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23111827'/%3E%3Cpath d='M5 19.5 8.2 12h15.6L27 19.5v3.2H5z' fill='%23f5c542'/%3E%3Ccircle cx='10.5' cy='23' r='2.6' fill='%23f4f7fb'/%3E%3Ccircle cx='21.5' cy='23' r='2.6' fill='%23f4f7fb'/%3E%3C/svg%3E" />
+  <title>Rally & Touge 3D — Sprint 1 Proving Ground</title>
+  <style>
+    :root {
+      --hud-bg: rgba(8, 12, 20, 0.72);
+      --hud-line: rgba(255, 255, 255, 0.12);
+      --accent: #f5c542;
+      --text: #f4f7fb;
+      --muted: #9aa8bb;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #05070c;
+      color: var(--text);
+      font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+    }
+    #viewport-shell {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #05070c;
+    }
+    #viewport-shell canvas {
+      display: block;
+      background: #0b111c;
+    }
+    #hud-top-bar {
+      position: fixed;
+      top: 12px;
+      left: 334px;
+      right: 210px;
+      z-index: 7;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+    }
+    #hud-top-bar button {
+      pointer-events: auto;
+      border: 0;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+      background: #243044;
+      color: #f4f7fb;
+    }
+    #connect-phone { background: #f5c542; color: #111; }
+    #split-toggle.active, #garage-toggle.active { background: #f5c542; color: #111; }
+    #hud-left-col {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      bottom: 12px;
+      width: 310px;
+      z-index: 6;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+    #drawer-toggle {
+      pointer-events: auto;
+      align-self: flex-start;
+      border: 0;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-weight: 800;
+      cursor: pointer;
+      background: #243044;
+      color: #f4f7fb;
+      white-space: nowrap;
+    }
+    #hud-left-drawer {
+      pointer-events: auto;
+      max-height: 100%;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 8px;
+      background: var(--hud-bg);
+      border: 1px solid var(--hud-line);
+      border-radius: 12px;
+    }
+    #hud-left-col.collapsed #hud-left-drawer { display: none; }
+    .hud-section {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .hud-section-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    #track-select, #gpx-import, #quality-toggle, #fullscreen-toggle,
+    #audio-toggle, #pacenote-toggle, #p1-tires button, #p2-tires button {
+      border: 0;
+      border-radius: 8px;
+      padding: 8px 10px;
+      background: #243044;
+      color: #f4f7fb;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    #track-select { width: 100%; font-weight: 700; }
+    #audio-volume { width: 100%; }
+    #gpx-status {
+      color: #f5c542;
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1.35;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    #gpx-status[hidden] { display: none; }
+    #help-bar {
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.4;
+      white-space: normal;
+    }
+    #hud-top-center {
+      position: fixed;
+      top: 64px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 6;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      pointer-events: none;
+      max-width: min(520px, calc(100vw - 680px));
+    }
+    #hud-top-right {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      z-index: 6;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+      pointer-events: none;
+    }
+    #hud, #tuning-panel {
+      position: fixed;
+      z-index: 5;
+      pointer-events: none;
+    }
+    #hud {
+      left: 334px;
+      bottom: 18px;
+      min-width: 220px;
+      padding: 12px 14px;
+      background: var(--hud-bg);
+      border: 1px solid var(--hud-line);
+      border-radius: 10px;
+    }
+    #debug-hud {
+      min-width: 210px;
+      padding: 10px 12px;
+      background: var(--hud-bg);
+      border: 1px solid var(--hud-line);
+      border-radius: 10px;
+      font-variant-numeric: tabular-nums;
+      display: none;
+      pointer-events: none;
+    }
+    #debug-hud.visible { display: block; }
+    #garage-panel {
+      position: fixed;
+      z-index: 8;
+      top: 64px;
+      right: 16px;
+      width: 340px;
+      max-height: calc(100vh - 88px);
+      overflow: auto;
+      padding: 12px;
+      background: rgba(8, 12, 20, 0.88);
+      border: 1px solid var(--hud-line);
+      border-radius: 12px;
+      pointer-events: auto;
+    }
+    #garage-panel[hidden] { display: none; }
+    #garage-panel h2 { margin: 0 0 8px; font-size: 14px; }
+    #garage-panel h3 { margin: 12px 0 6px; font-size: 12px; color: var(--muted); }
+    .garage-row, .garage-upgrades, .garage-presets, .garage-slots { display: flex; flex-wrap: wrap; gap: 6px; }
+    .garage-row button, .garage-upgrades button, .garage-presets button, .garage-slots button, #garage-back, #garage-mood, #garage-reset {
+      border: 0;
+      border-radius: 6px;
+      padding: 6px 8px;
+      background: #243044;
+      color: var(--text);
+      cursor: pointer;
+      font-size: 11px;
+    }
+    .garage-row button.active, .garage-upgrades button.active, .garage-slots button.active, .garage-presets button.active {
+      background: #f5c542;
+      color: #111;
+    }
+    .stat-bar { margin-top: 6px; font-size: 11px; color: var(--muted); }
+    .stat-bar i { display: block; height: 6px; margin-top: 3px; background: #1b2433; border-radius: 99px; overflow: hidden; }
+    .stat-bar b { display: block; height: 100%; background: #f5c542; }
+    #garage-panel label { display: block; font-size: 11px; color: var(--muted); margin-top: 8px; }
+    #garage-panel input[type="range"] { width: 100%; }
+    .swatch-row { display: flex; gap: 6px; margin-top: 6px; }
+    .swatch-row button { width: 22px; height: 22px; border-radius: 50%; border: 1px solid #fff3; padding: 0; }
+    #slot-menu, #p2-controls {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      pointer-events: auto;
+    }
+    #p2-controls { display: none; }
+    body.split-mode #p2-controls { display: flex; }
+    .slot-pick, .popup-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      padding: 6px;
+      border-radius: 8px;
+      background: rgba(8, 12, 20, 0.55);
+      border: 1px solid var(--hud-line);
+      font-size: 12px;
+    }
+    .slot-pick[hidden], .popup-row[hidden], .paint-pick[hidden] { display: none; }
+    .paint-pick { display: inline-flex; align-items: center; gap: 4px; }
+    .paint-swatch {
+      width: 16px;
+      height: 16px;
+      border-radius: 4px;
+      border: 1px solid rgba(255,255,255,0.35);
+      background: #f5c800;
+    }
+    .paint-pick input[type="color"] {
+      width: 28px;
+      height: 22px;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      cursor: pointer;
+    }
+    .popup-row button.active, #p1-tires button.active, #p2-tires button.active { background: #f5c542; color: #111; }
+    .slot-pick select, .slot-pick button, .popup-row button {
+      pointer-events: auto;
+      border: 0;
+      border-radius: 6px;
+      padding: 4px 6px;
+      background: #243044;
+      color: var(--text);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    #split-divider {
+      position: fixed;
+      height: 2px;
+      background: #f4f7fb;
+      z-index: 4;
+      display: none;
+      pointer-events: none;
+    }
+    .split-hud {
+      position: fixed;
+      z-index: 5;
+      display: none;
+      min-width: 168px;
+      padding: 8px 10px;
+      background: var(--hud-bg);
+      border: 1px solid var(--hud-line);
+      border-radius: 10px;
+      pointer-events: none;
+    }
+    .split-hud .hud-speed { font-size: 26px; }
+    .split-hud .gutter-hook {
+      display: none;
+      margin-top: 6px;
+      color: #111;
+      background: var(--accent);
+      font-weight: 800;
+      text-align: center;
+      padding: 3px 6px;
+      border-radius: 6px;
+    }
+    .split-hud .gutter-hook.active { display: block; }
+    body.split-mode #hud-left-col { bottom: calc(50% + 8px); }
+    body.split-mode #tuning-panel { left: auto; right: 18px; top: 352px; bottom: auto; }
+    body.split-mode #p2-controls {
+      position: fixed;
+      top: calc(50% + 10px);
+      left: 12px;
+      width: 310px;
+      max-height: calc(50% - 22px);
+      overflow-y: auto;
+      z-index: 6;
+      padding: 8px;
+      background: var(--hud-bg);
+      border: 1px solid var(--hud-line);
+      border-radius: 12px;
+    }
+    #route-minimap {
+      width: 180px;
+      height: 140px;
+      border: 1px solid var(--hud-line);
+      border-radius: 10px;
+      pointer-events: none;
+    }
+    #route-minimap[hidden] { display: none; }
+    #record-banner {
+      padding: 8px 14px;
+      border-radius: 8px;
+      background: #f5c542;
+      color: #111;
+      font-weight: 800;
+    }
+    #record-banner[hidden] { display: none; }
+    #stage-pill, #pacenote, #finish-banner {
+      pointer-events: none;
+      background: var(--hud-bg);
+      border: 1px solid var(--hud-line);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    #stage-pill { display: flex; gap: 12px; }
+    #pacenote { color: #111; background: #f5c542; }
+    #stage-pill[hidden], #pacenote[hidden], #finish-banner[hidden] { display: none; }
+    #mode-menu {
+      display: none;
+      flex-wrap: wrap;
+      gap: 6px;
+      pointer-events: auto;
+    }
+    body.split-mode #mode-menu { display: flex; }
+    #mode-menu button, #battle-actions button {
+      border: 0;
+      border-radius: 6px;
+      padding: 6px 8px;
+      background: #243044;
+      color: #f4f7fb;
+      cursor: pointer;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    #mode-menu button.active { background: #f5c542; color: #111; }
+    #tug-bar {
+      position: fixed;
+      z-index: 5;
+      display: none;
+      width: min(420px, 46vw);
+      height: 18px;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      border-radius: 999px;
+      background: rgba(8, 12, 20, 0.82);
+      border: 1px solid rgba(255,255,255,0.2);
+      overflow: hidden;
+      pointer-events: none;
+    }
+    #tug-fill {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 0;
+      background: #f5c542;
+    }
+    #tug-label {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+    }
+    #battle-actions {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      z-index: 6;
+      display: none;
+      gap: 6px;
+      transform: translate(-50%, calc(-50% - 46px));
+      pointer-events: auto;
+    }
+    body.split-mode #battle-actions { display: flex; }
+    #pair-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 8;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(4, 8, 14, 0.62);
+    }
+    #pair-modal.open { display: flex; }
+    #pair-card {
+      width: min(420px, calc(100vw - 32px));
+      padding: 18px;
+      border-radius: 14px;
+      background: #101826;
+      border: 1px solid rgba(255,255,255,0.12);
+      color: #f4f7fb;
+    }
+    #pair-card h2 { margin: 0 0 8px; font-size: 18px; }
+    #pair-code { font-size: 32px; letter-spacing: 0.18em; font-weight: 800; }
+    #pair-url { color: #9aa8bb; font-size: 12px; word-break: break-all; }
+    #pair-tip { color: #f5c542; font-size: 12px; margin-top: 8px; line-height: 1.35; }
+    #pair-slots { margin-top: 10px; font-size: 13px; }
+    #pair-close { margin-top: 12px; pointer-events: auto; }
+    #tuning-panel {
+      right: 18px;
+      bottom: 18px;
+      width: 280px;
+      padding: 12px;
+      background: var(--hud-bg);
+      border: 1px solid var(--hud-line);
+      border-radius: 10px;
+      pointer-events: auto;
+    }
+    #tuning-panel.collapsed .tuning-body { display: none; }
+    .hud-speed { font-size: 34px; font-weight: 800; letter-spacing: -0.04em; }
+    .hud-row { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; color: var(--muted); }
+    .badge {
+      display: inline-block;
+      margin-top: 8px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.08);
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+    #gutter-hook {
+      display: none;
+      margin-top: 8px;
+      color: #111;
+      background: var(--accent);
+      font-weight: 800;
+      text-align: center;
+      padding: 4px 8px;
+      border-radius: 6px;
+    }
+    #gutter-hook.active { display: block; animation: pulse 0.7s ease-in-out infinite; }
+    #drift-score, .drift-score { margin-top: 6px; font-size: 12px; font-weight: 800; color: #f5c542; }
+    #drift-popup { margin-top: 4px; font-size: 12px; font-weight: 800; color: #fff; }
+    @keyframes pulse { 50% { opacity: 0.55; } }
+    .rpm-bar { height: 6px; margin-top: 8px; background: #1b2433; border-radius: 99px; overflow: hidden; }
+    .rpm-bar > span { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #4ade80, #f5c542, #ef4444); }
+    #tuning-panel h2 { margin: 0 0 8px; font-size: 13px; }
+    #tuning-panel label { display: block; font-size: 11px; color: var(--muted); margin-top: 8px; }
+    #tuning-panel input[type="range"] { width: 100%; }
+    .preset-row { display: flex; gap: 8px; margin-top: 10px; }
+    .preset-row button, #tuning-toggle {
+      pointer-events: auto;
+      border: 0;
+      border-radius: 6px;
+      padding: 6px 8px;
+      background: #243044;
+      color: var(--text);
+      cursor: pointer;
+    }
+    #pause-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(5, 7, 12, 0.62);
+    }
+    #pause-overlay[hidden] { display: none; }
+    .pause-card {
+      width: min(520px, calc(100vw - 32px));
+      padding: 22px 24px;
+      border-radius: 16px;
+      background: #101826;
+      border: 1px solid var(--hud-line);
+    }
+    .pause-card h2 { margin: 0 0 10px; }
+    .pause-card p { margin: 0 0 8px; color: var(--muted); line-height: 1.4; }
+    .pause-actions { display: flex; gap: 8px; margin-top: 14px; }
+    .pause-actions button {
+      border: 0;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-weight: 800;
+      cursor: pointer;
+      background: #f5c542;
+      color: #111;
+    }
+    body.garage-mode #hud-left-col,
+    body.garage-mode #hud-top-center,
+    body.garage-mode #hud-top-right,
+    body.garage-mode #hud,
+    body.garage-mode #hud-p1,
+    body.garage-mode #hud-p2,
+    body.garage-mode #split-divider,
+    body.garage-mode #tug-bar,
+    body.garage-mode #battle-actions,
+    body.garage-mode #tuning-panel,
+    body.garage-mode #p2-controls,
+    body.garage-mode #mode-menu,
+    body.garage-mode #help-bar {
+      display: none !important;
+    }
+    @media (max-width: 1100px) {
+      #hud-top-bar { left: 12px; right: 12px; top: auto; bottom: 12px; }
+      #hud { left: 12px; bottom: 64px; }
+      #hud-top-center { max-width: calc(100vw - 24px); top: 56px; }
+    }
+  </style>
+  <script type="module" crossorigin src="./assets/main-DL6JF9B2.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/modulepreload-polyfill-B5Qt9EMX.js">
+  <link rel="modulepreload" crossorigin href="./assets/vendor-three-Udf4OTka.js">
+  <link rel="modulepreload" crossorigin href="./assets/vendor-qrcode-BeMEBtOm.js">
+  <link rel="modulepreload" crossorigin href="./assets/provingGround-BJWZRImr.js">
+  <link rel="modulepreload" crossorigin href="./assets/stageLandmarks-DG1Pdxlg.js">
+</head>
+<body>
+  <div id="viewport-shell"></div>
+
+  <div id="hud-top-bar">
+    <button id="connect-phone" type="button">Connect Phone</button>
+    <button id="split-toggle" type="button">1P</button>
+    <button id="garage-toggle" type="button">Garage (G)</button>
+    <button id="camera-toggle" type="button">Cam: Rally</button>
+    <button id="ghost-toggle" type="button">Ghost: ON</button>
+  </div>
+
+  <div id="hud-left-col">
+    <button id="drawer-toggle" type="button">Hide Controls</button>
+    <div id="hud-left-drawer">
+      <div class="hud-section">
+        <select id="track-select">
+          <option value="proving">Proving Ground</option>
+          <option value="haruna_downhill">Mt. Haruna (Real Route 33)</option>
+          <option value="fafe_gravel">Fafe Gravel (WRC)</option>
+          <option value="col_de_turini">Col de Turini (Monte Carlo)</option>
+          <option value="irohazaka">Irohazaka Downhill (Nikko)</option>
+          <option value="ouninpohja">Ouninpohja (Rally Finland)</option>
+          <option value="pikesPeak">Pikes Peak Upper (1987)</option>
+          <option value="hakone">Hakone Turnpike (MF Ghost)</option>
+          <option value="gunsai">Gunsai Touge (Closed Loop)</option>
+        </select>
+        <div class="hud-section-row">
+          <button id="gpx-import" type="button">Import .GPX</button>
+          <button id="quality-toggle" type="button">High</button>
+          <button id="fullscreen-toggle" type="button">F11</button>
+        </div>
+        <div id="gpx-status" hidden></div>
+        <input id="gpx-input" type="file" accept=".gpx,application/gpx+xml,text/xml" hidden />
+      </div>
+      <div class="hud-section">
+        <div class="hud-section-row">
+          <button id="audio-toggle" type="button">Audio: ON</button>
+          <button id="pacenote-toggle" type="button">Pacenotes Voice: ON</button>
+        </div>
+        <input id="audio-volume" type="range" min="0" max="1" step="0.05" value="0.7" />
+      </div>
+      <div id="slot-menu">
+        <div class="slot-pick">
+          <span>P1</span>
+          <select id="p1-car"></select>
+          <button id="p1-livery" type="button">Rally</button>
+          <label class="paint-pick" id="p1-paint" hidden>
+            <span class="paint-swatch" id="p1-paint-swatch"></span>
+            <input id="p1-paint-color" type="color" value="#f5c800" />
+          </label>
+        </div>
+        <div class="popup-row" id="p1-cayman" hidden>
+          <span>P1 GT4</span>
+          <button type="button" data-slot="1" data-wing="gt4">OEM GT4</button>
+          <button type="button" data-slot="1" data-wing="gt4rs">GT4 RS Carbon</button>
+          <button type="button" data-slot="1" data-wing="touring">Touring Lip</button>
+          <button type="button" data-slot="1" data-caliper>PCCB Yellow</button>
+        </div>
+        <div class="popup-row" id="p1-skyline" hidden>
+          <span>P1 R32</span>
+          <button type="button" data-slot="1" data-r32-wing="nismo">Nismo Double</button>
+          <button type="button" data-slot="1" data-r32-wing="oem">OEM Arch</button>
+          <button type="button" data-slot="1" data-r32-wing="lip">Stealth Lip</button>
+          <button type="button" data-slot="1" data-hood-lip>Nismo Hood Lip OFF</button>
+        </div>
+        <div class="popup-row" id="p1-extra" hidden>
+          <span>P1 Kit</span>
+          <button type="button" data-slot="1" data-extra="wing">Wing</button>
+          <button type="button" data-slot="1" data-extra="aero">Side Aero</button>
+          <button type="button" data-slot="1" data-extra="pod">Pod</button>
+        </div>
+        <div class="popup-row" id="p1-popup" hidden>
+          <span>P1 Pop-Ups</span>
+          <button type="button" data-slot="1" data-popup="up">Up</button>
+          <button type="button" data-slot="1" data-popup="sleepy">Sleepy</button>
+          <button type="button" data-slot="1" data-popup="down">Down</button>
+          <button id="p1-carbon" type="button">Carbon Hood</button>
+        </div>
+        <div class="popup-row" id="p1-tires">
+          <span>P1 Tires</span>
+          <button type="button" data-slot="1" data-tire="tarmac">Tarmac</button>
+          <button type="button" data-slot="1" data-tire="gravel">Gravel</button>
+          <button type="button" data-slot="1" data-tire="snow">Snow</button>
+        </div>
+      </div>
+      <div id="p2-controls">
+        <div class="slot-pick" id="p2-pick">
+          <span>P2</span>
+          <select id="p2-car"></select>
+          <button id="p2-livery" type="button">Rally</button>
+          <label class="paint-pick" id="p2-paint" hidden>
+            <span class="paint-swatch" id="p2-paint-swatch"></span>
+            <input id="p2-paint-color" type="color" value="#f5c800" />
+          </label>
+        </div>
+        <div class="popup-row" id="p2-cayman" hidden>
+          <span>P2 GT4</span>
+          <button type="button" data-slot="2" data-wing="gt4">OEM GT4</button>
+          <button type="button" data-slot="2" data-wing="gt4rs">GT4 RS Carbon</button>
+          <button type="button" data-slot="2" data-wing="touring">Touring Lip</button>
+          <button type="button" data-slot="2" data-caliper>PCCB Yellow</button>
+        </div>
+        <div class="popup-row" id="p2-skyline" hidden>
+          <span>P2 R32</span>
+          <button type="button" data-slot="2" data-r32-wing="nismo">Nismo Double</button>
+          <button type="button" data-slot="2" data-r32-wing="oem">OEM Arch</button>
+          <button type="button" data-slot="2" data-r32-wing="lip">Stealth Lip</button>
+          <button type="button" data-slot="2" data-hood-lip>Nismo Hood Lip OFF</button>
+        </div>
+        <div class="popup-row" id="p2-extra" hidden>
+          <span>P2 Kit</span>
+          <button type="button" data-slot="2" data-extra="wing">Wing</button>
+          <button type="button" data-slot="2" data-extra="aero">Side Aero</button>
+          <button type="button" data-slot="2" data-extra="pod">Pod</button>
+        </div>
+        <div class="popup-row" id="p2-popup" hidden>
+          <span>P2 Pop-Ups</span>
+          <button type="button" data-slot="2" data-popup="up">Up</button>
+          <button type="button" data-slot="2" data-popup="sleepy">Sleepy</button>
+          <button type="button" data-slot="2" data-popup="down">Down</button>
+          <button id="p2-carbon" type="button">Carbon Hood</button>
+        </div>
+        <div class="popup-row" id="p2-tires">
+          <span>P2 Tires</span>
+          <button type="button" data-slot="2" data-tire="tarmac">Tarmac</button>
+          <button type="button" data-slot="2" data-tire="gravel">Gravel</button>
+          <button type="button" data-slot="2" data-tire="snow">Snow</button>
+        </div>
+      </div>
+      <div id="mode-menu">
+        <button id="mode-touge" type="button" data-mode="touge_battle">Touge Battle</button>
+        <button id="mode-h2h" type="button" data-mode="head_to_head">Head-to-Head</button>
+        <button id="mode-ghost" type="button" data-mode="ghost_rally">Ghost Rally</button>
+      </div>
+      <div id="help-bar">WASD drive · F2 split · G garage · N night · H debug · Esc pause · F11 fullscreen</div>
+    </div>
+  </div>
+
+  <div id="hud-top-center">
+    <div id="stage-pill" hidden><span id="stage-progress">0%</span><span id="stage-timer">0:00.00</span></div>
+    <div id="pacenote" hidden>LEFT 4 · 80m</div>
+    <div id="finish-banner" hidden>Finish 0:00.00</div>
+    <div id="record-banner" hidden>NEW RECORD!</div>
+  </div>
+
+  <div id="hud-top-right">
+    <canvas id="route-minimap" width="180" height="140" hidden></canvas>
+    <div id="debug-hud">
+      <div>FPS <b id="dbg-fps">0</b></div>
+      <div>Frame <b id="dbg-ms">0.0</b> ms</div>
+      <div>Internal <b id="dbg-res">1920x1080</b></div>
+      <div>Draw calls <b id="dbg-draws">0</b></div>
+      <div>Triangles <b id="dbg-tris">0</b></div>
+      <div>Slip <b id="dbg-slip">0.0°</b></div>
+      <div>Car <b id="dbg-car">impreza555</b></div>
+      <div>Geo <b id="dbg-geo">0</b> · Tex <b id="dbg-tex">0</b></div>
+    </div>
+  </div>
+
+  <div id="split-divider"></div>
+  <div id="tug-bar"><div id="tug-fill"></div><div id="tug-label">+9.0m</div></div>
+  <div id="battle-actions">
+    <button id="swap-lead" type="button">Swap Lead / Chase</button>
+    <button id="rematch" type="button">Rematch</button>
+  </div>
+  <div class="split-hud" id="hud-p1">
+    <div class="hud-speed"><span id="p1-speed">0</span> <small>km/h</small></div>
+    <div class="hud-row"><span>Gear <b id="p1-gear">1</b></span><span>RPM <b id="p1-rpm">900</b></span></div>
+    <div class="rpm-bar"><span id="p1-rpm-fill"></span></div>
+    <div class="badge" id="p1-surface">tarmac</div>
+    <div class="badge" id="p1-drift">drift 0°</div>
+    <div class="badge" id="p1-source">WASD</div>
+    <div class="gutter-hook" id="p1-gutter">GUTTER HOOK!</div>
+    <div class="drift-score" id="p1-drift-score">Drift 0 · x1.0</div>
+  </div>
+  <div class="split-hud" id="hud-p2">
+    <div class="hud-speed"><span id="p2-speed">0</span> <small>km/h</small></div>
+    <div class="hud-row"><span>Gear <b id="p2-gear">1</b></span><span>RPM <b id="p2-rpm">900</b></span></div>
+    <div class="rpm-bar"><span id="p2-rpm-fill"></span></div>
+    <div class="badge" id="p2-surface">tarmac</div>
+    <div class="badge" id="p2-drift">drift 0°</div>
+    <div class="badge" id="p2-source">ARROWS</div>
+    <div class="gutter-hook" id="p2-gutter">GUTTER HOOK!</div>
+    <div class="drift-score" id="p2-drift-score">Drift 0 · x1.0</div>
+  </div>
+  <div id="pair-modal">
+    <div id="pair-card">
+      <h2>Connect Phone</h2>
+      <canvas id="pair-qr" width="220" height="220"></canvas>
+      <div id="pair-code">----</div>
+      <div id="pair-url">Starting pairing…</div>
+      <div id="pair-tip">First time on LAN? Tap Advanced → Proceed on your phone to trust the local dev cert so the gyroscope unlocks.</div>
+      <div id="pair-slots">P1 Wheel: waiting<br>P2 Wheel (Ready for Phase 4): waiting</div>
+      <button id="pair-close" type="button">Close</button>
+    </div>
+  </div>
+
+  <aside id="garage-panel" hidden>
+    <h2>3D Garage</h2>
+    <div class="garage-slots">
+      <button type="button" data-garage-slot="1" class="active">P1</button>
+      <button type="button" data-garage-slot="2" id="garage-p2-tab" hidden>P2</button>
+    </div>
+    <h3>Car Roster</h3>
+    <div class="garage-row" id="garage-roster"></div>
+    <div class="stat-bar">Power <span id="stat-power">0</span><i><b id="bar-power"></b></i></div>
+    <div class="stat-bar">Weight <span id="stat-weight">0</span><i><b id="bar-weight"></b></i></div>
+    <div class="stat-bar">Grip <span id="stat-grip">0</span><i><b id="bar-grip"></b></i></div>
+    <div class="stat-bar">Drift Angle <span id="stat-drift">0</span><i><b id="bar-drift"></b></i></div>
+    <h3>Visuals</h3>
+    <div class="swatch-row" id="garage-swatches"></div>
+    <label>Custom paint <input id="garage-paint" type="color" value="#c8c9c4" /></label>
+    <div class="garage-row" id="garage-visuals"></div>
+    <h3>Upgrades</h3>
+    <div class="garage-upgrades" id="garage-upgrades"></div>
+    <h3>Saved Tuning</h3>
+    <label>Center diff rear bias <span id="g-val-bias">0.55</span><input id="g-tune-bias" type="range" min="0.30" max="1.00" step="0.01" /></label>
+    <label>Drift assist <span id="g-val-assist">0.32</span><input id="g-tune-assist" type="range" min="0" max="1" step="0.01" /></label>
+    <label>Max steer lock <span id="g-val-steer">32</span><input id="g-tune-steer" type="range" min="28" max="48" step="1" /></label>
+    <label>Ride height <span id="g-val-ride">0.00</span><input id="g-tune-ride" type="range" min="-0.04" max="0.05" step="0.005" /></label>
+    <label>Brake bias <span id="g-val-brake">0.62</span><input id="g-tune-brake" type="range" min="0.45" max="0.80" step="0.01" /></label>
+    <label>Final drive <span id="g-val-final">1.00</span><input id="g-tune-final" type="range" min="0.80" max="1.30" step="0.01" /></label>
+    <div class="garage-presets">
+      <button type="button" data-garage-preset="rally">Rally</button>
+      <button type="button" data-garage-preset="tougeDrift">Touge Drift</button>
+      <button type="button" data-garage-preset="trackGrip">Track Grip</button>
+    </div>
+    <div class="garage-presets">
+      <button id="garage-mood" type="button">WRC Service Bay</button>
+      <button id="garage-shutter" type="button">Bay Shutter: Open</button>
+      <button id="garage-spin" type="button">Turntable Spin: ON</button>
+      <button id="garage-reset" type="button">Reset Build</button>
+      <button id="garage-back" type="button">Back to Track</button>
+    </div>
+  </aside>
+
+  <div id="pause-overlay" hidden>
+    <div class="pause-card">
+      <h2>Paused</h2>
+      <p>P1 WASD / arrows, Space handbrake. P2 arrows and Right Shift. Phone: tilt to steer, touch throttle, brake, and handbrake.</p>
+      <p>Tab car · G garage · F2 split · N night · C camera · M mute · R restart · F11 fullscreen</p>
+      <div class="pause-actions">
+        <button id="pause-resume" type="button">Resume</button>
+        <button id="pause-restart" type="button">Restart Stage</button>
+        <button id="pause-garage" type="button">Open Garage</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="hud">
+    <div class="hud-speed"><span id="hud-speed">0</span> <small>km/h</small></div>
+    <div class="hud-row"><span>Gear <b id="hud-gear">1</b></span><span>RPM <b id="hud-rpm">900</b></span></div>
+    <div class="rpm-bar"><span id="hud-rpm-fill"></span></div>
+    <div class="badge" id="hud-surface">tarmac</div>
+    <div class="badge" id="hud-drift">drift 0°</div>
+    <div id="gutter-hook">GUTTER HOOK!</div>
+    <div id="drift-score">Drift 0 · x1.0 · 0</div>
+    <div id="drift-popup" hidden></div>
+  </div>
+
+  <aside id="tuning-panel">
+    <button id="tuning-toggle" type="button">Live Tuning</button>
+    <div class="tuning-body">
+      <h2>Chassis Setup</h2>
+      <label>Center diff rear bias <span id="val-bias">0.55</span>
+        <input id="tune-bias" type="range" min="0.30" max="1.00" step="0.01" value="0.55" />
+      </label>
+      <label>Drift assist <span id="val-assist">0.32</span>
+        <input id="tune-assist" type="range" min="0" max="1" step="0.01" value="0.32" />
+      </label>
+      <label>Max steer deg <span id="val-steer">32</span>
+        <input id="tune-steer" type="range" min="28" max="48" step="1" value="32" />
+      </label>
+      <label>Ride height <span id="val-ride">0.00</span>
+        <input id="tune-ride" type="range" min="-0.04" max="0.05" step="0.005" value="0" />
+      </label>
+      <div class="preset-row">
+        <button id="preset-rally" type="button">Rally Setup</button>
+        <button id="preset-touge" type="button">Touge Drift Setup</button>
+      </div>
+    </div>
+  </aside>
+
+</body>
+</html>
